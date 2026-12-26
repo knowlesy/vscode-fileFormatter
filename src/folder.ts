@@ -1,0 +1,182 @@
+// Tidies many files at once. Nothing changes until the user has seen the count and chosen to go on.
+
+import * as vscode from 'vscode';
+import { changedFiles } from './git';
+import { plan } from './plan';
+import { ConfigCache, coversPath, isExcluded, Settings, settingsFor } from './settings';
+import { hasMixedEndings } from './lineendings';
+import { plural } from './summary';
+import { MAX_BYTES, placeRefusal, refusal } from './target';
+import { splitLines } from './text';
+import { inspect, Tidied, tidyFile } from './tidy';
+import { Disk, Entry, Walk, walk } from './walk';
+
+const MAX_FILES = 1000;
+const MAX_ENTRIES = 50_000;
+
+/** Files that would change, and why others were left out. */
+interface Found { changes: vscode.Uri[]; checked: number; skipped: Map<string, number>; kept: number; stoppedEarly: boolean }
+
+type Progress = vscode.Progress<{ message: string }>;
+
+export async function tidyChanged(): Promise<void> {
+  const files = await changedFiles();
+  if (!files) { void vscode.window.showInformationMessage("Changed files can't be listed: Git support is off in VS Code."); return; }
+  const inside = files.filter(uri => vscode.workspace.getWorkspaceFolder(uri) && !isHidden(uri));
+  if (!inside.length) { void vscode.window.showInformationMessage('Git lists no changed files in this window.'); return; }
+  await tidyMany('changed files', async () => ({ files: inside.slice(0, MAX_FILES), stoppedEarly: inside.length > MAX_FILES }));
+}
+
+/** Tidies the folders and files the user chose, or a workspace folder. */
+export async function tidyChosen(chosen: vscode.Uri[]): Promise<void> {
+  const targets = chosen.length ? chosen : await pickFolder();
+  if (!targets) { return; }
+  const name = targets.length === 1 ? targets[0].path.split('/').pop()! : plural(targets.length, 'selected item');
+  await tidyMany(name, async token => {
+    const files = new Map<string, vscode.Uri>();
+    let stoppedEarly = false;
+    for (const uri of targets) {
+      const found = await listFiles(uri, token);
+      found.files.forEach(file => files.set(file.toString(), file));
+      stoppedEarly ||= found.stoppedEarly;
+    }
+    return { files: [...files.values()].slice(0, MAX_FILES), stoppedEarly: stoppedEarly || files.size > MAX_FILES };
+  });
+}
+
+async function pickFolder(): Promise<vscode.Uri[] | undefined> {
+  const folders = vscode.workspace.workspaceFolders ?? [];
+  if (!folders.length) { void vscode.window.showInformationMessage('Open a folder first.'); return undefined; }
+  const folder = folders.length === 1 ? folders[0] : await vscode.window.showWorkspaceFolderPick({ placeHolder: 'Folder to tidy' });
+  return folder && [folder.uri];
+}
+
+async function tidyMany(name: string, list: (token: vscode.CancellationToken) => Promise<{ files: vscode.Uri[]; stoppedEarly: boolean }>): Promise<void> {
+  const configs: ConfigCache = new Map();
+  const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Checking ${name}`, cancellable: true }, async (progress, token) => {
+    const { files, stoppedEarly } = await list(token);
+    const result = await check(files, configs, progress, token);
+    return token.isCancellationRequested ? undefined : { ...result, stoppedEarly };
+  });
+  if (!found) { void vscode.window.showInformationMessage('Cancelled. Nothing was changed.'); return; }
+  const count = `${found.changes.length.toLocaleString('en')} of ${plural(found.checked, 'file')}`, detail = describeFound(found);
+  if (!found.changes.length) { void vscode.window.showInformationMessage(`Nothing to tidy in ${plural(found.checked, 'file')}. ${detail}`.trim()); return; }
+  const choice = await vscode.window.showInformationMessage(`Tidy ${count}?`, { modal: true, detail: `${detail}\n\nPreview lists every change and lets you leave some out.`.trim() }, 'Preview', 'Tidy Now');
+  if (choice) { await change(found.changes, configs, choice === 'Preview'); }
+}
+
+function describeFound({ skipped, kept, stoppedEarly }: Found): string {
+  const lines = [...skipped].map(([reason, count]) => `${plural(count, 'file')} skipped: ${reason}.`);
+  if (kept) { lines.push(`${plural(kept, 'line')} left alone, such as multi-line strings and code blocks.`); }
+  if (stoppedEarly) { lines.unshift(`Only the first ${MAX_FILES.toLocaleString('en')} files were checked.`); }
+  return lines.join('\n');
+}
+
+async function check(files: vscode.Uri[], configs: ConfigCache, progress: Progress, token: vscode.CancellationToken): Promise<Omit<Found, 'stoppedEarly'>> {
+  const found = { changes: [] as vscode.Uri[], checked: files.length, skipped: new Map<string, number>(), kept: 0 };
+  for (const [i, uri] of files.entries()) {
+    if (token.isCancellationRequested) { break; }
+    progress.report({ message: `${i + 1} of ${files.length}` });
+    const result = await checkFile(uri, configs);
+    if (typeof result === 'string') { found.skipped.set(result, (found.skipped.get(result) ?? 0) + 1); continue; }
+    if (!result) { continue; }
+    found.kept += result.kept.length;
+    if (result.edits.length || result.lineEnding !== undefined) { found.changes.push(uri); }
+  }
+  return found;
+}
+
+/** The result for one file, undefined if there is nothing to do, or why it was skipped. */
+async function checkFile(uri: vscode.Uri, configs: ConfigCache): Promise<Tidied | string | undefined> {
+  const refused = await refusal(uri);
+  if (refused) { return refused; }
+  const text = await readText(uri);
+  if (typeof text !== 'string') { return text.skipped; }
+  const mixed = hasMixedEndings(text);
+  // Opening a document is slow, so first see if anything at all could change without any protection.
+  const settings = await settingsFor({ uri, languageId: '' }, configs), unsaved = vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.toString() === uri.toString());
+  if (!unsaved && !mixed && !mayChange(text, settings)) { return undefined; }
+  let document: vscode.TextDocument;
+  try { document = await vscode.workspace.openTextDocument(uri); } catch { return "VS Code can't open them as text"; }
+  if (isExcluded(uri, document.languageId)) { return undefined; }
+  const exact = await settingsFor(document, configs), inspected = inspect(document);
+  if (typeof inspected === 'string') { return inspected.replace(/ \(line \d+\)$/, ''); }
+  const result = tidyFile(document, inspected, exact, mixed);
+  // Saving would make mixed line endings match, even inside a string.
+  return mixed && !result.changes.mixedEndings && !result.lineEnding && exact.lineEndings !== 'keep' ? 'they mix line endings around a multi-line string' : result;
+}
+
+async function readText(uri: vscode.Uri): Promise<string | { skipped: string | undefined }> {
+  try {
+    const { type, size } = await vscode.workspace.fs.stat(uri);
+    if (type !== vscode.FileType.File) { return { skipped: undefined }; }
+    if (size > MAX_BYTES) { return { skipped: `larger than ${MAX_BYTES / 1_000_000} MB` }; }
+    const bytes = await vscode.workspace.fs.readFile(uri);
+    if (bytes.includes(0)) { return { skipped: undefined }; }
+    return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
+  } catch (error) {
+    return { skipped: error instanceof TypeError ? "their text isn't UTF-8" : "they couldn't be read" };
+  }
+}
+
+function mayChange(text: string, settings: Settings): boolean {
+  const lines = splitLines(text), wanted = settings.lineEndings;
+  if (wanted === '\n' ? text.includes('\r') : wanted === '\r\n' && /[^\r]\n/.test(text)) { return true; }
+  // The most blank lines can depend on the language, which isn't known yet, so this uses the strictest.
+  return plan(lines, undefined, { ...settings, maxBlank: 0 }).edits.length > 0;
+}
+
+/** Works out the edits again, in case a file changed while the user was deciding, and applies them. */
+async function change(files: vscode.Uri[], configs: ConfigCache, preview: boolean): Promise<void> {
+  const edit = new vscode.WorkspaceEdit(), clean: vscode.TextDocument[] = [];
+  const metadata: vscode.WorkspaceEditEntryMetadata = { needsConfirmation: preview, label: 'Tidy' };
+  for (const uri of files) {
+    const result = await checkFile(uri, configs);
+    if (!result || typeof result === 'string') { continue; }
+    const edits = result.lineEnding === undefined ? result.edits : [...result.edits, vscode.TextEdit.setEndOfLine(result.lineEnding)];
+    if (!edits.length) { continue; }
+    edit.set(uri, edits.map((e): [vscode.TextEdit, vscode.WorkspaceEditEntryMetadata] => [e, metadata]));
+    const document = await vscode.workspace.openTextDocument(uri);
+    if (!document.isDirty) { clean.push(document); }
+  }
+  if (!edit.size) { void vscode.window.showInformationMessage('Nothing is left to tidy.'); return; }
+  if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) { void vscode.window.showInformationMessage('Nothing was changed.'); return; }
+  // Files with unsaved edits stay unsaved, so the user's own changes aren't saved for them.
+  for (const document of clean) { if (document.isDirty) { await document.save(); } }
+  void vscode.window.showInformationMessage(`Tidied ${plural(edit.size, 'file')}.`);
+}
+
+function isHidden(uri: vscode.Uri): boolean {
+  const exclude = vscode.workspace.getConfiguration('files', uri).get<Record<string, unknown>>('exclude', {}), path = vscode.workspace.asRelativePath(uri, false);
+  return placeRefusal(uri) !== undefined || isExcluded(uri) || Object.entries(exclude).some(([pattern, on]) => on === true && coversPath(pattern, path));
+}
+
+async function listFiles(start: vscode.Uri, token: vscode.CancellationToken): Promise<{ files: vscode.Uri[]; stoppedEarly: boolean }> {
+  const type = await vscode.workspace.fs.stat(start).then(s => s.type, () => vscode.FileType.Unknown);
+  if (type !== vscode.FileType.Directory) { return { files: type === vscode.FileType.File ? [start] : [], stoppedEarly: false }; }
+  const root = vscode.workspace.getWorkspaceFolder(start)?.uri ?? start;
+  const inside = start.path === root.path ? '' : `${start.path.slice(root.path.length).replace(/^\/|\/$/g, '')}/`;
+  const found: Walk = await walk(diskAt(root), inside, {
+    hidden: (path, siblings) => isHiddenIn(root, path, siblings), cancelled: () => token.isCancellationRequested, maxFiles: MAX_FILES, maxEntries: MAX_ENTRIES,
+  });
+  return { files: found.files.map(path => vscode.Uri.joinPath(root, path)), stoppedEarly: found.stoppedEarly };
+}
+
+/** Like files.exclude in the Explorer, including conditions such as {"when": "$(basename).ts"}. */
+function isHiddenIn(root: vscode.Uri, path: string, siblings: Set<string>): boolean {
+  const uri = vscode.Uri.joinPath(root, path), name = path.slice(path.lastIndexOf('/') + 1), base = name.replace(/\.[^.]*$/, '');
+  if (isHidden(uri)) { return true; }
+  const exclude = vscode.workspace.getConfiguration('files', root).get<Record<string, unknown>>('exclude', {});
+  return Object.entries(exclude).some(([pattern, rule]) => {
+    const when = (rule as { when?: unknown } | null)?.when;
+    return typeof when === 'string' && siblings.has(when.replace('$(basename)', base)) && coversPath(pattern, path);
+  });
+}
+
+function diskAt(root: vscode.Uri): Disk {
+  const kind = (type: vscode.FileType): Entry['kind'] => (type === vscode.FileType.File ? 'file' : type === vscode.FileType.Directory ? 'folder' : 'other');
+  return {
+    list: async folder => (await vscode.workspace.fs.readDirectory(vscode.Uri.joinPath(root, folder)).then(e => e, () => [])).map(([name, type]) => ({ name, kind: kind(type) })),
+    read: async path => vscode.workspace.fs.readFile(vscode.Uri.joinPath(root, path)).then(bytes => new TextDecoder().decode(bytes), () => undefined),
+  };
+}
