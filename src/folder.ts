@@ -66,7 +66,7 @@ async function tidyMany(name: string, list: (token: vscode.CancellationToken) =>
 }
 
 function describeFound({ skipped, kept, stoppedEarly }: Found): string {
-  const lines = [...skipped].map(([reason, count]) => `${plural(count, 'file')} skipped: ${reason}.`);
+  const lines = [...skipped].map(([reason, count]) => `${plural(count, 'file')} skipped: ${reason.replace(/^it is /, '')}.`);
   if (kept) { lines.push(`${plural(kept, 'line')} left alone, such as multi-line strings and code blocks.`); }
   if (stoppedEarly) { lines.unshift(`Only the first ${MAX_FILES.toLocaleString('en')} files were checked.`); }
   return lines.join('\n');
@@ -97,13 +97,13 @@ async function checkFile(uri: vscode.Uri, configs: ConfigCache): Promise<Tidied 
   const settings = await settingsFor({ uri, languageId: '' }, configs), unsaved = vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.toString() === uri.toString());
   if (!unsaved && !mixed && !mayChange(text, settings)) { return undefined; }
   let document: vscode.TextDocument;
-  try { document = await vscode.workspace.openTextDocument(uri); } catch { return "VS Code can't open them as text"; }
+  try { document = await vscode.workspace.openTextDocument(uri); } catch { return "VS Code can't open the text"; }
   if (isExcluded(uri, document.languageId)) { return undefined; }
   const exact = await settingsFor(document, configs), inspected = inspect(document);
   if (typeof inspected === 'string') { return inspected.replace(/ \(line \d+\)$/, ''); }
   const result = tidyFile(document, inspected, exact, mixed);
   // Saving would make mixed line endings match, even inside a string.
-  return mixed && !result.changes.mixedEndings && !result.lineEnding && exact.lineEndings !== 'keep' ? 'they mix line endings around a multi-line string' : result;
+  return mixed && !result.changes.mixedEndings && !result.lineEnding && exact.lineEndings !== 'keep' ? 'mixed line endings around a multi-line string' : result;
 }
 
 async function readText(uri: vscode.Uri): Promise<string | { skipped: string | undefined }> {
@@ -115,7 +115,7 @@ async function readText(uri: vscode.Uri): Promise<string | { skipped: string | u
     if (bytes.includes(0)) { return { skipped: undefined }; }
     return new TextDecoder('utf-8', { fatal: true }).decode(bytes);
   } catch (error) {
-    return { skipped: error instanceof TypeError ? "their text isn't UTF-8" : "they couldn't be read" };
+    return { skipped: error instanceof TypeError ? 'not UTF-8 text' : "couldn't be read" };
   }
 }
 
@@ -128,22 +128,57 @@ function mayChange(text: string, settings: Settings): boolean {
 
 /** Works out the edits again, in case a file changed while the user was deciding, and applies them. */
 async function change(files: vscode.Uri[], configs: ConfigCache, preview: boolean): Promise<void> {
-  const edit = new vscode.WorkspaceEdit(), clean: vscode.TextDocument[] = [];
-  const metadata: vscode.WorkspaceEditEntryMetadata = { needsConfirmation: preview, label: 'Tidy' };
+  const planned: { document: vscode.TextDocument; version: number; edits: vscode.TextEdit[] }[] = [];
   for (const uri of files) {
     const result = await checkFile(uri, configs);
     if (!result || typeof result === 'string') { continue; }
     const edits = result.lineEnding === undefined ? result.edits : [...result.edits, vscode.TextEdit.setEndOfLine(result.lineEnding)];
-    if (!edits.length) { continue; }
-    edit.set(uri, edits.map((e): [vscode.TextEdit, vscode.WorkspaceEditEntryMetadata] => [e, metadata]));
     const document = await vscode.workspace.openTextDocument(uri);
-    if (!document.isDirty) { clean.push(document); }
+    if (edits.length) { planned.push({ document, version: document.version, edits }); }
   }
-  if (!edit.size) { void vscode.window.showInformationMessage('Nothing is left to tidy.'); return; }
-  if (!await vscode.workspace.applyEdit(edit, { isRefactoring: true })) { void vscode.window.showInformationMessage('Nothing was changed.'); return; }
-  // Files with unsaved edits stay unsaved, so the user's own changes aren't saved for them.
-  for (const document of clean) { if (document.isDirty) { await document.save(); } }
-  void vscode.window.showInformationMessage(`Tidied ${plural(edit.size, 'file')}.`);
+  let changed = 0, failed = 0;
+  // Undo takes back everything that was applied together, so each file goes on its own. The preview can only show one lot.
+  for (const batch of preview ? [planned] : planned.map(file => [file])) {
+    const edit = new vscode.WorkspaceEdit(), unsaved = new Set<string>();
+    for (const { document, version, edits } of batch) {
+      // Skips a file that was edited since the edits were worked out.
+      if (document.version !== version) { continue; }
+      edit.set(document.uri, edits.map((e): [vscode.TextEdit, vscode.WorkspaceEditEntryMetadata] => [e, { needsConfirmation: false, label: 'Tidy' }]));
+      if (document.isDirty) { unsaved.add(document.uri.toString()); }
+    }
+    if (!edit.size) { continue; }
+    if (preview) { askFirst(edit, files[0]); }
+    for (const uri of await applyAndWatch(edit)) {
+      changed++;
+      // Files with unsaved edits stay unsaved, so the user's own changes aren't saved for them.
+      if (unsaved.has(uri.toString())) { continue; }
+      const document = await vscode.workspace.openTextDocument(uri);
+      if (document.isDirty && !await document.save()) { failed++; }
+    }
+  }
+  const unsavedNote = failed ? ` ${plural(failed, 'file')} couldn't be saved.` : '';
+  void vscode.window.showInformationMessage(changed ? `Tidied ${plural(changed, 'file')}.${unsavedNote}` : 'Nothing was changed.');
+}
+
+/**
+ * Makes VS Code show its preview with every change ticked. It only shows a preview if some edit needs confirming, and it leaves
+ * that one unticked. So this adds an edit that does nothing and isn't listed: creating a folder that exists, unless it exists.
+ */
+function askFirst(edit: vscode.WorkspaceEdit, file: vscode.Uri): void {
+  edit.createFile(vscode.Uri.joinPath(file, '..'), { ignoreIfExists: true }, { needsConfirmation: true, label: 'Tidy' });
+}
+
+/** Applies an edit, and gives the files that really changed. The user can leave some out in the preview. */
+async function applyAndWatch(edit: vscode.WorkspaceEdit): Promise<vscode.Uri[]> {
+  const changed = new Map<string, vscode.Uri>();
+  const listener = vscode.workspace.onDidChangeTextDocument(({ document: { uri }, contentChanges }) => {
+    if (contentChanges.length && edit.has(uri)) { changed.set(uri.toString(), uri); }
+  });
+  try {
+    return await vscode.workspace.applyEdit(edit) ? [...changed.values()] : [];
+  } finally {
+    listener.dispose();
+  }
 }
 
 function isHidden(uri: vscode.Uri): boolean {

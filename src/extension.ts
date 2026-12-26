@@ -8,7 +8,7 @@ import { inspect, tidyFile } from './tidy';
 const MENU: [label: string, command: string][] = [
   ['$(wand) Tidy File', 'tidy'], ['$(symbol-structure) Format Code', 'format'], ['$(fold) Squeeze Blank Lines', 'squeezeBlankLines'],
   ['$(trash) Remove All Blank Lines', 'removeBlankLines'], ['$(whitespace) Convert Tabs to Spaces', 'tabsToSpaces'], ['$(whitespace) Convert Spaces to Tabs', 'spacesToTabs'],
-  ['$(eye) Find Hidden Characters', 'findHiddenCharacters'], ['$(source-control) Tidy Changed Files...', 'tidyChangedFiles'], ['$(folder) Tidy Folder...', 'tidyFolder'],
+  ['$(eye) Find Hidden Characters', 'findHiddenCharacters'], ['$(source-control) Tidy Files Changed in Git...', 'tidyChangedFiles'], ['$(folder) Tidy Folder...', 'tidyFolder'],
 ];
 
 export function activate(context: vscode.ExtensionContext): void {

@@ -30,9 +30,9 @@ function selectedLines(editor: vscode.TextEditor): LineRange[] | undefined {
   return chosen.length ? chosen.map(({ start, end }) => ({ first: start.line, last: end.character === 0 ? end.line - 1 : end.line })) : undefined;
 }
 
-/** Short results go in the status bar. Anything left alone is worth a message. */
+/** Short results go in the status bar. Anything left alone is worth a message, and comes first because VS Code cuts long ones off. */
 function report(result: Tidied, prefix = '', hint = ''): void {
-  const text = [prefix, describeChanges(result.changes), describeKept(result.kept), ...result.notes, hint].filter(Boolean).join(' ');
+  const text = [prefix, describeKept(result.kept), describeChanges(result.changes), ...result.notes, hint].filter(Boolean).join(' ');
   if (prefix || hint || result.kept.length || result.notes.length) { void vscode.window.showInformationMessage(text); } else { vscode.window.setStatusBarMessage(`$(check) ${text}`, STATUS_MS); }
 }
 
@@ -121,9 +121,9 @@ export async function findHiddenCharacters(): Promise<void> {
 
 function pickHidden(editor: vscode.TextEditor, found: Hidden[]): Promise<Hidden[] | undefined> {
   const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { hidden: Hidden }>();
-  const total = found.length > MAX_HIDDEN ? `first ${plural(MAX_HIDDEN, 'hidden character')}` : plural(found.length, 'hidden character');
-  pick.title = `Hidden Characters: ${total}`;
-  pick.placeholder = 'Tick the ones to remove. They may be there for a reason, above all in text people read.';
+  const total = found.length > MAX_HIDDEN ? `the first ${plural(MAX_HIDDEN, 'hidden character')}` : plural(found.length, 'hidden character');
+  pick.title = `Found ${total}`;
+  pick.placeholder = 'Tick the ones to remove. Some may be there for a reason.';
   pick.canSelectMany = true;
   pick.items = found.slice(0, MAX_HIDDEN).map(hidden => ({
     hidden, label: `Line ${hidden.line + 1}, column ${hidden.char + 1}`, description: `${hidden.name} (${hidden.code})${hidden.replacement ? ', becomes a space' : ''}`,

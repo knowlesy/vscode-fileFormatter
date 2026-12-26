@@ -35,7 +35,7 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Everything works, but this folder's own settings can't switch on tidying when you save.",
+      "description": "Everything works except listing the files changed in Git. This folder's own settings can't switch on tidying when you save.",
       "restrictedConfigurations": [
         "simpleFileFormatter.tidyOnSave"
       ]
@@ -54,7 +54,7 @@
       { "command": "simpleFileFormatter.spacesToTabs", "title": "Convert Spaces to Tabs", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.findHiddenCharacters", "title": "Find Hidden Characters", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.tidyFolder", "title": "Tidy Folder...", "category": "Simple File Formatter" },
-      { "command": "simpleFileFormatter.tidyChangedFiles", "title": "Tidy Changed Files...", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.tidyChangedFiles", "title": "Tidy Files Changed in Git...", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.showMenu", "title": "Show Menu", "category": "Simple File Formatter" }
     ],
     "menus": {

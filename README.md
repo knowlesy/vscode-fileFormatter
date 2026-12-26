@@ -22,7 +22,7 @@ Click **Tidy** in the status bar and pick what to do. The same commands are in t
 | **Convert Tabs to Spaces**, **Convert Spaces to Tabs** | Changes the indentation, using the editor's tab size |
 | **Find Hidden Characters** | Lists zero-width spaces, non-breaking spaces and similar, and removes the ones you tick |
 | **Tidy Folder** | Tidies every file in a folder. Also in the Explorer's right-click menu for folders. |
-| **Tidy Changed Files** | Tidies the files Git lists as changed |
+| **Tidy Files Changed in Git** | Tidies the files Git lists as changed |
 
 Select some lines first to work on those only. **Format Code** and **Find Hidden Characters** always use the whole file.
 
@@ -30,7 +30,7 @@ Select some lines first to work on those only. **Format Code** and **Find Hidden
 
 ### Many files at once
 
-**Tidy Folder** and **Tidy Changed Files** first count what would change. Then you choose: **Preview** shows every change and lets you leave some out, and **Tidy Now** goes ahead. Files are saved afterwards, except those that already had unsaved edits.
+**Tidy Folder** and **Tidy Files Changed in Git** first count what would change. Then you choose: **Preview** shows every change, and you can untick any before you press **Apply**. **Tidy Now** goes ahead without the preview. Files are saved afterwards, except those that already had unsaved edits.
 
 ![The preview for a folder, with each file and its changes](images/screenshots/preview.png)
 
@@ -76,10 +76,11 @@ An `.editorconfig` file wins over these settings for `trim_trailing_whitespace`,
 - A folder run checks up to 1,000 files, and says so if there are more. It only reads UTF-8 files. Open a file with another encoding to tidy it by itself.
 - It reads `.gitignore` files inside the workspace folder, not your global one.
 - One undo reverts a command. **Format Code** can take two: one for tidying and one for the formatter.
+- After **Tidy Now**, each file has its own undo. After a preview, VS Code treats all the files as one change, so undoing it in one file undoes it in all of them.
 - What **Format Code** does to your code is up to the formatter you use.
 - Tidying on save skips auto save after a delay, so it never removes a space you just typed.
 - When you open a file with mixed line endings, VS Code makes them match, and writes that the next time the file is saved.
-- In a folder you haven't trusted (Restricted Mode) everything works, but that folder's settings can't turn on tidying when you save.
+- In a folder you haven't trusted (Restricted Mode), VS Code turns Git off, so **Tidy Files Changed in Git** can't list any files. The rest works, but that folder's settings can't turn on tidying when you save.
 - HTML that shows spaces through a style sheet in another file can't be recognised.
 - It doesn't send anything anywhere.
 
