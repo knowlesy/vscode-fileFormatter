@@ -73,7 +73,7 @@ An `.editorconfig` file wins over these settings for `trim_trailing_whitespace`,
 ## Good to know
 
 - Files over 5 MB, read-only files and anything in `.git` or `node_modules` are left alone. So are files with a line over 20,000 characters, unless they are JSON or plain text.
-- A folder run checks up to 1,000 files, and says so if there are more. It only reads UTF-8 files. Open a file with another encoding to tidy it by itself.
+- A folder run checks up to 1,000 files and looks through up to 50,000 files and folders to find them. It says so if there are more. It only reads UTF-8 files. Open a file with another encoding to tidy it by itself.
 - It reads `.gitignore` files inside the workspace folder, not your global one.
 - One undo reverts a command. **Format Code** can take two: one for tidying and one for the formatter.
 - After **Tidy Now**, each file has its own undo. After a preview, VS Code treats all the files as one change, so undoing it in one file undoes it in all of them.

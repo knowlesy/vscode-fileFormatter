@@ -65,10 +65,10 @@ async function tidyMany(name: string, list: (token: vscode.CancellationToken) =>
   if (choice) { await change(found.changes, configs, choice === 'Preview'); }
 }
 
-function describeFound({ skipped, kept, stoppedEarly }: Found): string {
+function describeFound({ checked, skipped, kept, stoppedEarly }: Found): string {
   const lines = [...skipped].map(([reason, count]) => `${plural(count, 'file')} skipped: ${reason.replace(/^it is /, '')}.`);
   if (kept) { lines.push(`${plural(kept, 'line')} left alone, such as multi-line strings and code blocks.`); }
-  if (stoppedEarly) { lines.unshift(`Only the first ${MAX_FILES.toLocaleString('en')} files were checked.`); }
+  if (stoppedEarly) { lines.unshift(`There are too many files, so only the first ${checked.toLocaleString('en')} were checked.`); }
   return lines.join('\n');
 }
 
@@ -95,7 +95,7 @@ async function checkFile(uri: vscode.Uri, configs: ConfigCache): Promise<Tidied 
   const mixed = hasMixedEndings(text);
   // Opening a document is slow, so first see if anything at all could change without any protection.
   const settings = await settingsFor({ uri, languageId: '' }, configs), unsaved = vscode.workspace.textDocuments.some(d => d.isDirty && d.uri.toString() === uri.toString());
-  if (!unsaved && !mixed && !mayChange(text, settings)) { return undefined; }
+  if (!unsaved && !mixed && !mayChange(uri, text, settings)) { return undefined; }
   let document: vscode.TextDocument;
   try { document = await vscode.workspace.openTextDocument(uri); } catch { return "VS Code can't open the text"; }
   if (isExcluded(uri, document.languageId)) { return undefined; }
@@ -119,11 +119,11 @@ async function readText(uri: vscode.Uri): Promise<string | { skipped: string | u
   }
 }
 
-function mayChange(text: string, settings: Settings): boolean {
-  const lines = splitLines(text), wanted = settings.lineEndings;
+/** Settings can differ by language, which isn't known yet, so this uses the strictest. */
+function mayChange(uri: vscode.Uri, text: string, { lineEndings: wanted }: Settings): boolean {
+  if (vscode.workspace.getConfiguration('simpleFileFormatter', uri).inspect('lineEndings')?.languageIds?.length) { return true; }
   if (wanted === '\n' ? text.includes('\r') : wanted === '\r\n' && /[^\r]\n/.test(text)) { return true; }
-  // The most blank lines can depend on the language, which isn't known yet, so this uses the strictest.
-  return plan(lines, undefined, { ...settings, maxBlank: 0 }).edits.length > 0;
+  return plan(splitLines(text), undefined, { trimTrailing: true, maxBlank: 0, finalNewline: true }).edits.length > 0;
 }
 
 /** Works out the edits again, in case a file changed while the user was deciding, and applies them. */

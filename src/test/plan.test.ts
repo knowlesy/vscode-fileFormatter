@@ -77,7 +77,13 @@ test('the result says what changed and what was left alone', () => {
   const { trimmed, removed, addedNewline, kept } = planFor('a = 1  \n\n\n\nb = """x  \n\n\n"""', 'python');
   assert.deepEqual([trimmed, removed, addedNewline], [1, 2, true]);
   assert.deepEqual(kept, [
+    { line: 2, reason: 'inside a multi-line string' },
     { line: 4, reason: 'inside a multi-line string' },
-    { line: 6, reason: 'inside a multi-line string' },
   ]);
+});
+
+test('kept lines are counted as they are after tidying, so that a message points at the right place', () => {
+  const text = 'a;\n\n\n\n\nb = `x  \n\n\n`;\n', { kept } = planFor(text, 'typescript'), after = run(text, 'typescript').split('\n');
+  assert.equal(kept[0].line, 2);
+  assert.equal(after[kept[0].line], 'b = `x  ');
 });

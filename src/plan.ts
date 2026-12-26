@@ -18,7 +18,7 @@ export interface Kept { line: number; reason: string }
 
 export interface Plan {
   edits: Edit[];
-  /** Places that would have changed if they weren't protected. */
+  /** Places that would have changed if they weren't protected. The lines are counted as they are after the edits. */
   kept: Kept[];
   trimmed: number;
   removed: number;
@@ -57,6 +57,11 @@ export function plan(lines: string[], protection: Protection | undefined, option
   }
   if (options.finalNewline && !ranges && count === lines.length && lastFilled === count - 1) { addNewline(); }
   result.kept.sort((a, b) => a.line - b.line);
+  let above = 0, next = 0;
+  for (const kept of result.kept) {
+    for (; next < kept.line; next++) { if (removed.has(next)) { above++; } }
+    kept.line -= above;
+  }
   return result;
 
   function trim(row: number): void {
