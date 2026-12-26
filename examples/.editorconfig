@@ -1,0 +1,6 @@
+# Keeps the repository's own rules away from these files, which are untidy on purpose.
+root = true
+
+[*.js]
+indent_style = space
+indent_size = 2
