@@ -1,0 +1,29 @@
+name: Bug report
+description: Something went wrong, or a file changed in a way it shouldn't have
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected and what you got.
+    validations:
+      required: true
+  - type: textarea
+    id: sample
+    attributes:
+      label: A small sample
+      description: The shortest text that shows it. Remove anything private first.
+      render: text
+  - type: input
+    id: language
+    attributes:
+      label: Language
+      description: The language shown at the bottom right of the VS Code window.
+  - type: input
+    id: versions
+    attributes:
+      label: Versions
+      description: Your VS Code version, extension version and system.
+    validations:
+      required: true
