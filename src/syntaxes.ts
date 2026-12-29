@@ -1,6 +1,6 @@
 // How each language writes strings and comments. These rules were checked against real parsers. Infrastructure languages are in infra.ts.
 
-import { HEREDOC, Hole, Quote, Scanner, Syntax } from './scanner';
+import { Element, HEREDOC, Hole, Quote, Scanner, Syntax } from './scanner';
 import { trailingStart } from './text';
 
 export const double: Quote = { open: '"', close: '"', escape: '\\' };
@@ -18,7 +18,7 @@ const JS_OPERATOR_WORDS = new Set(['return', 'typeof', 'case', 'in', 'of', 'dele
 const JS_TEMPLATE_WORDS = new Set([...JS_OPERATOR_WORDS, 'as', 'is', 'satisfies', 'keyof', 'infer']);
 
 /** True if a slash here starts a regular expression and isn't a division. */
-const jsRegexAllowed = (last: string): boolean => JS_OPERATOR_WORDS.has(last) || /^(=>|if\(\)|[(,=:[!&|?{;+\-*%^~]?)$/.test(last);
+const jsRegexAllowed = (last: string): boolean => JS_OPERATOR_WORDS.has(last) || /^(=>|if\(\)|[(,=:[!&|?{;+\-*%^~<>]?)$/.test(last);
 
 /** The length of the regular expression at the start of the text, or 0. */
 export function regexLength(text: string): number {
@@ -38,16 +38,56 @@ function jsSpecial(jsx: boolean): (s: Scanner) => boolean {
     if (char === '!' && s.before !== '' && /[\p{L}\p{N}_$)\]]/u.test(s.before)) { return s.skip(1); }
     if (char === '`') {
       const spacedWord = s.before === ' ' && /^[\p{L}\p{N}_$]+$/u.test(s.last) && !JS_TEMPLATE_WORDS.has(s.last);
-      const afterTag = s.before === '}' || (jsx && s.before === '>' && s.last !== '=>');
+      const afterTag = s.before === '}';
       if (spacedWord || afterTag) { s.unsure('a backtick that may be plain text'); }
     }
-    if (jsx && (char === '"' || char === "'")) {
-      // An apostrophe straight after a word is text between tags, as in <p>Don't</p>.
-      if (char === "'" && WORD_BEFORE.test(s.before) && !JS_OPERATOR_WORDS.has(s.last)) { return s.skip(1); }
-      if (s.before === '=' && s.line.indexOf(char, s.col + 1) < 0) { return s.openText({ open: char, close: char, lines: true }); }
-    }
+    if (jsx && char === '<') { return jsxStart(s); }
     return false;
   };
+}
+
+const NAME_START = /[\p{L}_$>]/u;
+const openElement = (s: Scanner): true => { s.stack.push({ kind: 'element', tag: true, closing: false, angles: 0 }); return s.skip(1); };
+
+const closedLater = (s: Scanner, tag: string): boolean => {
+  let row = s.row;
+  while (row < s.lines.length && !s.lines[row].includes(tag)) { row++; }
+  return row < s.lines.length;
+};
+
+/** A < where a value may start opens an element. Elsewhere it compares, or starts a type. */
+function jsxStart(s: Scanner): boolean {
+  if (s.line[s.col + 1] === '/') { s.unsure('a tag that may be plain text'); }
+  // A name straight after a < that starts a line is taken for an element too, as in code without semicolons.
+  if (!(s.startsLine || s.last === '}' || jsRegexAllowed(s.last)) || !NAME_START.test(s.line[s.col + 1] ?? '')) { return false; }
+  // Type parameters, as in <T,>(a: T) => a.
+  if (s.match(/<(?:const\s+)?[\p{L}_$][\p{L}\p{N}_$]*\s*(?:,|=|extends\b)/uy)) { return false; }
+  const bare = s.match(/<([\p{L}_$][\p{L}\p{N}_$]*)>\s*\(/uy);
+  if (bare && !closedLater(s, `</${bare[1]}`)) { return false; }
+  return openElement(s);
+}
+
+/** Text between tags is plain: only { and < mean anything there, so comment marks and quotes don't. */
+function jsxElement(s: Scanner, element: Element): void {
+  const char = s.line[s.col];
+  if (char === '{') { s.openCode('{', '}', 1); return; }
+  if (!element.tag) {
+    if (char !== '<') { s.col++; return; }
+    if (s.line[s.col + 1] === '/') { element.tag = element.closing = true; s.skip(2); return; }
+    if (!NAME_START.test(s.line[s.col + 1] ?? '')) { s.unsure('a < in the text of an element'); }
+    openElement(s);
+    return;
+  }
+  const close = (length: number): void => { s.stack.pop(); s.skip(length, '"'); };
+  if (s.at('//')) { s.col = s.line.length; } else if (s.at('/*')) { s.stack.push({ kind: 'comment', depth: 1 }); s.skip(2); }
+  else if (char === '"' || char === "'") { s.openText({ open: char, close: char, lines: true }); }
+  else if (s.at('=>')) { s.skip(2); }
+  else if (char === '<') {
+    if (/=\s*$/.test(s.line.slice(0, s.col))) { openElement(s); } else { element.angles++; s.col++; }
+  } else if (s.at('/>') && !element.angles) { close(2); }
+  else if (char === '>') {
+    if (element.angles) { element.angles--; s.col++; } else if (element.closing) { close(1); } else { element.tag = false; s.col++; }
+  } else { s.col++; }
 }
 
 function jsSlash(s: Scanner): boolean {
@@ -66,7 +106,7 @@ const js = (jsx: boolean): Syntax => ({
   ...C_COMMENTS,
   quotes: [{ open: '`', close: '`', lines: true, escape: '\\', holes: [braces('${')], reason: 'inside a template literal' }, double, single],
   special: jsSpecial(jsx),
-  unterminated: jsx ? text => !/[`{]|\/\*/.test(text) : undefined,
+  element: jsx ? jsxElement : undefined,
 });
 
 // ---- C family

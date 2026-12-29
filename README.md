@@ -32,7 +32,7 @@ To have a click on **Tidy** open this menu instead, set `simpleFileFormatter.sta
 
 ### Hidden characters
 
-Run **Show Hidden Characters**. They light up in the file and stay lit while you click elsewhere, type or change tab. A list opens too: tick the ones to remove, or press Escape to close it.
+Run **Show Hidden Characters**. They light up in the file and stay lit while you click elsewhere, type or change tab. A list opens too. To remove some, tick them and click **OK**. After ticking with the mouse, Enter only changes the tick. Press Escape to close the list.
 
 ![A zero-width space and two non-breaking spaces, highlighted](images/screenshots/hidden.png)
 
@@ -44,7 +44,9 @@ Run **Show Hidden Characters**. They light up in the file and stay lit while you
 
 For a button in the status bar, tick `simpleFileFormatter.showHiddenCharactersButton`. It says which state you are in. Click it once for this file, twice quickly for all files, and once more to turn them off.
 
-VS Code writes some direction marks out itself, such as `[U+202E]`. Those only get the colour around the label. In code files VS Code may also draw its own box around some characters.
+While they are on in all files, one click on the eye keeps only this file, and one click on the button turns them off everywhere.
+
+VS Code writes some direction marks out itself, such as `[U+202E]`. Those only get the colour around the label. In code files VS Code also draws its own box around some characters, so a zero-width one can look marked twice. Only the first 10,000 characters in a file are lit, and none in a file over 5 MB.
 
 ### Tidy automatically
 
@@ -60,7 +62,7 @@ The last two only tidy files with unsaved changes, and don't save them for you. 
 
 ### Many files at once
 
-**Tidy Folder** and **Tidy Uncommitted Files** never run a formatter. They only tidy spaces, blank lines, line endings and the end of each file. They first count what would change. Then you choose: **Preview** shows every change, and you can untick any before you press **Apply**. **Tidy Now** goes ahead without the preview. Files are saved afterwards, except those that already had unsaved edits.
+**Tidy Folder** and **Tidy Uncommitted Files** never run a formatter. They only tidy spaces, blank lines, line endings and the end of each file. They first count what would change. Then you choose: **Preview** shows every change, and you can untick any before you press **Apply**. **Tidy Now** goes ahead without the preview. Files are saved afterwards, except those that already had unsaved edits. After a preview, VS Code shows each changed file for a moment to save it.
 
 ![The preview for a folder, with each file and its changes](images/screenshots/preview.png)
 
@@ -79,8 +81,8 @@ They skip what `.gitignore` and `files.exclude` hide, links, `.git` and `node_mo
 | Makefiles, Justfiles | Spaces at the end of a line, tabs and `define` blocks in Makefiles, and whole recipes in Justfiles |
 | `.env`, `.ini`, `.properties`, other `.conf` files, systemd units, batch files | Spaces at the end of a line, and `.env` values that run over several lines |
 | JSON, such as Azure and CloudFormation templates | Strings that run over several lines, which Azure allows |
-| Apache, HAProxy and ssh settings, plain text | Nothing needs protecting |
-| Any other language, CSV, TSV | Everything. Only a missing line break at the end is added. |
+| Apache, HAProxy and ssh settings, plain text (`.txt` files, untitled files and names such as `README` or `LICENSE`) | Nothing needs protecting |
+| Any other language, CSV, TSV, other files with no extension, `CMakeLists.txt` | Everything. Only a missing line break at the end is added. |
 | Patches, PHP and templates such as Helm, Jinja, ERB, EPP or Handlebars, YAML with `{{ }}` in a `templates` folder, and YAML where a line or a value starts with `{{` or `{%` | The whole file |
 
 One blank line also stays after a comment at the top of a file, after a line that ends in a backslash, and after a comment in Go, Rego, CUE and Justfiles, because each of these can count.
@@ -107,6 +109,8 @@ Files such as `main.tf`, `Caddyfile` or `nginx.conf` are recognised by name, so 
 | `simpleFileFormatter.showHiddenCharactersEverywhere` | `false` | Shows hidden characters in all files |
 
 The settings for tidying, and for tidying automatically, can also be set for one language, for example `"[markdown]": { "simpleFileFormatter.tidyOnSave": false }`.
+
+A setting with a value of the wrong kind, such as `"false"` for a tick box, counts as its default.
 
 An `.editorconfig` file wins over these settings for `trim_trailing_whitespace`, `insert_final_newline`, `end_of_line`, `indent_size` and `tab_width`. Protected text stays protected.
 

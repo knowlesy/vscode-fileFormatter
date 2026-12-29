@@ -19,7 +19,7 @@ const unchanged = (language: string, text: string): void => {
 test('multi-line strings keep their spaces and blank lines', () => {
   protectsText('javascript', 'const a = `x  \n\n\n  ${b ? `in  \n\n\n` : "`"}  \n\n\n`;', '', 'f();\n');
   protectsText('typescript', 'type A = `x  \n\n\n`;');
-  protectsText('typescriptreact', '<a title="x  \n\n\ny">');
+  protectsText('typescriptreact', '<a title="x  \n\n\ny"/>');
   protectsText('python', 'a = r"""x  \n\n\n\\"""  \n\n\n"""', '', 'b = 1\n');
   protectsText('python', "a = '''x \"\"\"  \n\n\n'''");
   protectsText('java', 'var a = """\n  x  \n\n\n  \\"""  \n""";');
@@ -152,7 +152,7 @@ test('comments at the top stay apart, and Go comments stay away from code', () =
 test('a file that makes no sense is left alone completely', () => {
   for (const [language, text] of [
     ['python', 'a = 1  \n\n\n\nb = "x\n'], ['javascript', 'a();  \n\n\n\nlet b = `x\n'], ['shellscript', 'a  \n\n\n\ncat <<EOF\nx\n'], ['css', 'a {}  \n\n\n\n/* x\n'],
-    ['sql', "select 1;  \n\n\n\nselect 'a\\'b';\n"], ['typescriptreact', 'a();  \n\n\n\n<p>Use ` here</p>\n'], ['html', '<p>a</p>  \n\n\n\n<pre>x\n'],
+    ['sql', "select 1;  \n\n\n\nselect 'a\\'b';\n"], ['typescriptreact', 'a();  \n\n\n\n<p>{`}</p>\n'], ['html', '<p>a</p>  \n\n\n\n<pre>x\n'],
     ['yaml', 'a: 1  \n\n\n\nb: "x\n'], ['yaml', '{{- if .a }}\n\n\nb: 1  \n'], ['powershell', '\u201cx  \n\n\n\u201d\n'],
   ]) {
     assert.ok(unsure(text, language), `${language}: ${text}`);

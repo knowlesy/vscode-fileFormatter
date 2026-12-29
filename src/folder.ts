@@ -5,9 +5,10 @@ import { changedFiles } from './git';
 import { plan } from './plan';
 import { ConfigCache, coversPath, isExcluded, Settings, settingsFor } from './settings';
 import { hasMixedEndings } from './lineendings';
-import { plural } from './summary';
+import { plainName, plural } from './summary';
 import { MAX_BYTES, placeRefusal, refusal } from './target';
 import { splitLines } from './text';
+import { rewrite } from './rewrite';
 import { inspect, Tidied, tidyFile } from './tidy';
 import { Disk, Entry, Walk, walk } from './walk';
 
@@ -53,7 +54,7 @@ async function pickFolder(): Promise<vscode.Uri[] | undefined> {
 
 async function tidyMany(name: string, list: (token: vscode.CancellationToken) => Promise<{ files: vscode.Uri[]; stoppedEarly: boolean }>): Promise<void> {
   const configs: ConfigCache = new Map();
-  const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Checking ${name}`, cancellable: true }, async (progress, token) => {
+  const found = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: `Checking ${plainName(name)}`, cancellable: true }, async (progress, token) => {
     const { files, stoppedEarly } = await list(token);
     const result = await check(files, configs, progress, token);
     return token.isCancellationRequested ? undefined : { ...result, stoppedEarly };
@@ -126,24 +127,33 @@ function mayChange(uri: vscode.Uri, text: string, { lineEndings: wanted }: Setti
   return plan(splitLines(text), undefined, { trimTrailing: true, maxBlank: 0, finalNewline: true }).edits.length > 0;
 }
 
+interface Planned { document: vscode.TextDocument; version: number; edits: vscode.TextEdit[]; lineEnding?: vscode.EndOfLine }
+
 /** Works out the edits again, in case a file changed while the user was deciding, and applies them. */
 async function change(files: vscode.Uri[], configs: ConfigCache, preview: boolean): Promise<void> {
-  const planned: { document: vscode.TextDocument; version: number; edits: vscode.TextEdit[] }[] = [];
+  const planned: Planned[] = [];
   for (const uri of files) {
     const result = await checkFile(uri, configs);
     if (!result || typeof result === 'string') { continue; }
-    const edits = result.lineEnding === undefined ? result.edits : [...result.edits, vscode.TextEdit.setEndOfLine(result.lineEnding)];
     const document = await vscode.workspace.openTextDocument(uri);
-    if (edits.length) { planned.push({ document, version: document.version, edits }); }
+    if (result.edits.length || result.lineEnding !== undefined) { planned.push({ document, version: document.version, edits: result.edits, lineEnding: result.lineEnding }); }
   }
   let changed = 0, failed = 0;
+  const front = vscode.window.activeTextEditor;
   // Undo takes back everything that was applied together, so each file goes on its own. The preview can only show one lot.
   for (const batch of preview ? [planned] : planned.map(file => [file])) {
     const edit = new vscode.WorkspaceEdit(), unsaved = new Set<string>();
-    for (const { document, version, edits } of batch) {
+    for (const file of batch) {
+      const { document, version, edits, lineEnding } = file;
       // Skips a file that was edited since the edits were worked out.
       if (document.version !== version) { continue; }
-      edit.set(document.uri, edits.map((e): [vscode.TextEdit, vscode.WorkspaceEditEntryMetadata] => [e, { needsConfirmation: false, label: 'Tidy' }]));
+      // A file with nothing unsaved is written straight to disk, so that no save step can rewrite it.
+      if (!preview && !document.isDirty) {
+        if (await writeToDisk(file)) { changed++; } else { failed++; }
+        continue;
+      }
+      const all = lineEnding === undefined ? edits : [...edits, vscode.TextEdit.setEndOfLine(lineEnding)];
+      edit.set(document.uri, all.map((e): [vscode.TextEdit, vscode.WorkspaceEditEntryMetadata] => [e, { needsConfirmation: false, label: 'Tidy' }]));
       if (document.isDirty) { unsaved.add(document.uri.toString()); }
     }
     if (!edit.size) { continue; }
@@ -153,11 +163,42 @@ async function change(files: vscode.Uri[], configs: ConfigCache, preview: boolea
       // Files with unsaved edits stay unsaved, so the user's own changes aren't saved for them.
       if (unsaved.has(uri.toString())) { continue; }
       const document = await vscode.workspace.openTextDocument(uri);
-      if (document.isDirty && !await document.save()) { failed++; }
+      if (document.isDirty && !await saveAsItIs(document)) { failed++; }
     }
   }
+  if (preview && front) { await vscode.window.showTextDocument(front.document, front.viewColumn); }
   const unsavedNote = failed ? ` ${plural(failed, 'file')} couldn't be saved.` : '';
-  void vscode.window.showInformationMessage(changed ? `Tidied ${plural(changed, 'file')}.${unsavedNote}` : 'Nothing was changed.');
+  void vscode.window.showInformationMessage(changed || failed ? `Tidied ${plural(changed, 'file')}.${unsavedNote}` : 'Nothing was changed.');
+}
+
+/** Writes the tidied text of a file that has nothing unsaved. VS Code then reads it again. */
+async function writeToDisk({ document, version, edits, lineEnding }: Planned): Promise<boolean> {
+  try {
+    const disk = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true }).decode(await vscode.workspace.fs.readFile(document.uri));
+    const eol = (lineEnding ?? document.eol) === vscode.EndOfLine.CRLF ? '\r\n' : '\n';
+    const splices = edits.map(({ range, newText }) => ({ start: document.offsetAt(range.start), end: document.offsetAt(range.end), text: newText }));
+    const text = rewrite(disk, document.getText(), splices, eol);
+    if (text === undefined || document.isDirty || document.version !== version) { return false; }
+    await vscode.workspace.fs.writeFile(document.uri, new TextEncoder().encode(text));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Saves a file from the preview without format on save or any other save step. VS Code only offers that for the file in
+ * front, so the file is shown for a moment, and closed again if it wasn't open.
+ */
+async function saveAsItIs(document: vscode.TextDocument): Promise<boolean> {
+  const tabs = (): vscode.Tab[] => vscode.window.tabGroups.all.flatMap(group => group.tabs)
+    .filter(tab => tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === document.uri.toString());
+  const open = tabs()[0];
+  await vscode.window.showTextDocument(document, { preview: false, viewColumn: open?.group.viewColumn });
+  if (vscode.window.activeTextEditor?.document !== document) { return false; }
+  await vscode.commands.executeCommand('workbench.action.files.saveWithoutFormatting');
+  if (!open && !document.isDirty) { await vscode.window.tabGroups.close(tabs()); }
+  return !document.isDirty;
 }
 
 /**

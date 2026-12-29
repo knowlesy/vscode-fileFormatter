@@ -1,7 +1,7 @@
 // HTML and XML: finds <pre>, scripts, attribute values and other text where line breaks count.
 
 import { emptyGuards, Guard, guardSpan, Protection, Unsure } from './guard';
-import { scanCode } from './scanner';
+import { scanCode, Syntax } from './scanner';
 import { SYNTAXES } from './syntaxes';
 import { isBlank } from './text';
 
@@ -27,6 +27,8 @@ class MarkupScan {
   private at = 0;
   private row = 0;
   private previous?: Tag;
+  /** Blank text since the last tag, which comments split up. */
+  private blanks: [number, number][] = [];
 
   constructor(lines: string[], private readonly text: string, private readonly xml: boolean) { this.guards = emptyGuards(lines); }
 
@@ -36,7 +38,7 @@ class MarkupScan {
       this.moveTo(open < 0 ? this.text.length : open);
       const tag = open < 0 ? undefined : this.readMarkup();
       if (this.xml) { this.guardXmlText(this.text.slice(start, open < 0 ? undefined : open), startRow, tag); }
-      if (tag) { this.previous = tag; }
+      if (tag) { this.previous = tag; this.blanks = []; }
     }
     return { guards: this.guards, multiline: false };
   }
@@ -55,13 +57,23 @@ class MarkupScan {
 
   /** In XML, spaces between tags are only layout, unless they are all that a tag holds. Any other text stays. */
   private guardXmlText(text: string, startRow: number, next: Tag | undefined): void {
-    const onlyValue = this.previous && !this.previous.close && !this.previous.empty && next?.close;
-    if (!isBlank(text.replace(/\n/g, '')) || onlyValue) { guardSpan(this.guards, startRow, startRow + text.split('\n').length - 1, 'inside XML text'); }
+    const inElement = this.previous && !this.previous.close && !this.previous.empty, onlyValue = inElement && next?.close;
+    const span: [number, number] = [startRow, startRow + text.split('\n').length - 1];
+    if (inElement) { this.blanks.push(span); }
+    // A tag that holds only blank lines and comments keeps the blank lines as its value.
+    if (!isBlank(text.replace(/\n/g, '')) || onlyValue) { (onlyValue ? this.blanks : [span]).forEach(([from, to]) => guardSpan(this.guards, from, to, 'inside XML text')); }
   }
 
   private readMarkup(): Tag | undefined {
     const startRow = this.row, rest = (length: number): string => this.text.slice(this.at, this.at + length);
-    if (rest(4) === '<!--') { this.moveAfter('-->', 'a comment', this.at + 4); return undefined; }
+    if (rest(4) === '<!--') {
+      // HTML also reads <!--> and <!---> as whole comments, and ends one with --!>.
+      const short = this.xml ? undefined : /^<!---?>/.exec(rest(6))?.[0];
+      if (short) { this.moveTo(this.at + short.length); return undefined; }
+      const bang = this.xml ? -1 : this.text.indexOf('--!>', this.at + 4), end = this.text.indexOf('-->', this.at + 4);
+      this.moveAfter(bang >= 0 && (end < 0 || bang < end) ? '--!>' : '-->', 'a comment', this.at + 4);
+      return undefined;
+    }
     const special = rest(9) === '<![CDATA[' ? ']]>' : rest(2) === '<?' ? '?>' : rest(2) === '<!' ? '>' : undefined;
     if (special) {
       const end = this.text.indexOf(special, this.at), hasSubset = special === '>' && this.text.slice(this.at, end).includes('[');
@@ -105,13 +117,13 @@ class MarkupScan {
     this.moveTo(found.index);
     if (tag.name === 'style' || (tag.name === 'script' && /\stype\s*=\s*["']?application\/(ld\+)?json/i.test(tag.text))) { return; }
     if (tag.name === 'script' && !/\s(?:type|lang)\s*=\s*(?!["']?(?:module|text\/javascript|application\/javascript|text\/babel)\b)/i.test(tag.text)) {
-      this.guardScript(content, startRow);
+      this.guardScript(content, startRow, /babel/i.test(tag.text) ? SYNTAXES.js : SYNTAXES.ts);
       return;
     }
     guardSpan(this.guards, startRow, this.row, `inside <${tag.name}>`);
   }
 
-  private guardScript(content: string[], startRow: number): void {
-    scanCode(content, SYNTAXES.js, startRow).guards.forEach((guard, i) => Object.assign(this.guards[startRow + i], guard));
+  private guardScript(content: string[], startRow: number, syntax: Syntax): void {
+    scanCode(content, syntax, startRow).guards.forEach((guard, i) => Object.assign(this.guards[startRow + i], guard));
   }
 }

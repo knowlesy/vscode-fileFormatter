@@ -35,7 +35,11 @@ flowchart TD
 
 ## Hidden characters
 
-`hidden.ts` finds them and decides what one or two clicks mean. `reveal.ts` draws them in every editor on show, and keeps the state: a list of files in memory for "this file", and one user setting for "all files". VS Code has no double-click event, so two clicks within half a second count as one double click. A single click on the status bar button acts at once. A single click on the eye waits that half second, so the list is still there for a second click.
+`hidden.ts` finds them and decides what one or two clicks mean. `reveal.ts` draws them in every editor on show, and keeps the state: a list of files for "this file", kept with the number of VS Code's main process so that it lasts through Reload Window and no longer, and one user setting for "all files". VS Code has no double-click event, so two clicks within half a second count as one double click. A single click on the status bar button acts at once. A single click on the eye waits that half second, so the list is still there for a second click.
+
+## Writing many files
+
+`folder.ts` writes a file with nothing unsaved straight to disk (`rewrite.ts`), because `document.save()` runs format on save and other extensions' save steps. VS Code then reads the file again as one change that can be undone. After a preview the files are already changed in the editor, so each is shown for a moment and saved with VS Code's **Save without Formatting**.
 
 ## Tidying automatically
 
@@ -48,7 +52,7 @@ flowchart TD
 
 ## When a scan isn't sure
 
-The scanner knows quotes, comments, brackets and heredocs, not whole languages. It throws `Unsure`, and the file is left alone, when:
+The scanner knows quotes, comments, brackets, heredocs and JSX elements, not whole languages. It throws `Unsure`, and the file is left alone, when:
 
 - something is still open at the end of the file, or a string should have ended on its line and didn't
 - it meets something that can be read in two ways, such as a slash that may start a regular expression

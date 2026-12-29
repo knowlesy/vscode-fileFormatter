@@ -36,12 +36,18 @@ export interface Syntax {
   special?: (s: Scanner) => boolean;
   /** Called for a string that should have ended on its line. Returns true to carry on as if it had. */
   unterminated?: (swallowed: string) => boolean;
+  /** Moves on inside an element, such as <p> in JSX. */
+  element?: (s: Scanner, element: Element) => void;
 }
+
+/** A JSX element: in one of its tags, or in the text between them. */
+export interface Element { kind: 'element'; tag: boolean; closing: boolean; /** Open < inside a tag, for type arguments. */ angles: number }
 
 type Frame =
   | { kind: 'text'; quote: Quote; depth: number; from: number }
   | { kind: 'code'; open: string; close: string; depth: number; arithmetic?: boolean; inText?: boolean }
-  | { kind: 'comment'; depth: number };
+  | { kind: 'comment'; depth: number }
+  | Element;
 
 /** Whole lines that follow this one, up to a closing line. */
 export interface Block {
@@ -185,7 +191,7 @@ export class Scanner {
 
   private step(): void {
     const top = this.top;
-    if (top?.kind === 'text') { this.stepText(top); } else if (top?.kind === 'comment') { this.stepComment(top); } else { this.stepCode(top); }
+    if (top?.kind === 'text') { this.stepText(top); } else if (top?.kind === 'comment') { this.stepComment(top); } else if (top?.kind === 'element') { this.syntax.element!(this, top); } else { this.stepCode(top); }
   }
 
   private stepText(frame: Frame & { kind: 'text' }): void {

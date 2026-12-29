@@ -6,7 +6,7 @@ import { splitLines } from '../text';
 export const TIDY: Options = { trimTrailing: true, maxBlank: 1, finalNewline: true };
 export const REMOVE_ALL: Options = { trimTrailing: false, maxBlank: 0, finalNewline: false };
 
-export function planFor(text: string, language: string, options = TIDY, ranges?: LineRange[], name = 'file'): Plan {
+export function planFor(text: string, language: string, options = TIDY, ranges?: LineRange[], name = 'file.txt'): Plan {
   const rules = rulesFor(language, name), lines = splitLines(text);
   if (rules === 'never') { throw new Error('never changed'); }
   return plan(lines, protect(lines, rules), options, ranges);
@@ -16,7 +16,7 @@ export const run = (text: string, language: string, options = TIDY, ranges?: Lin
   applyEdits(splitLines(text), planFor(text, language, options, ranges, name).edits).join('\n');
 
 export function unsure(text: string, language: string): string | undefined {
-  const rules = rulesFor(language, 'file');
+  const rules = rulesFor(language, 'file.txt');
   return rules === 'never' ? undefined : protect(splitLines(text), rules).unsure;
 }
 

@@ -8,6 +8,9 @@ const MAX_REASONS = 3;
 
 export const plural = (count: number, one: string, many = `${one}s`): string => `${count.toLocaleString('en')} ${count === 1 ? one : many}`;
 
+/** A name from the disk, made safe to put in a message: VS Code turns [text](command:x) into a link. */
+export const plainName = (name: string): string => name.replace(/\]\(/g, '] (');
+
 export function describeChanges(changes: Changes): string {
   const parts = [
     changes.removed && `removed ${plural(changes.removed, 'blank line')}`,

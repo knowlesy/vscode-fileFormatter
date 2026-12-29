@@ -100,6 +100,11 @@ const BY_NAME: [RegExp, Language][] = [
   [/\/systemd\/([^/]+\/)*[^/]+\.(target|path|slice|swap|scope|device|link|network|netdev|nspawn|conf)$/i, unit],
 ];
 
+/** Files with no extension that are known to hold ordinary writing. Untitled ones are the user's own notes. */
+const PROSE_NAME = /^(readme|licen[cs]e|copying|notice|authors|contributors|maintainers|changelog|changes|news|todo|install|untitled-\d+)$/i;
+/** These end in .txt but are build files. */
+const CODE_TXT = /(^|\/)(cmakelists|cmakecache|meson_options)\.txt$/i;
+
 const UNKNOWN = new Set(['plaintext', 'ini', 'properties', 'nginx', 'NGINX', 'apacheconf']);
 
 export const isPatch = (languageId: string, fileName: string): boolean => languageId === 'diff' || PATCH.test(fileName);
@@ -118,6 +123,7 @@ function findRules(languageId: string, fileName: string): Rules {
   if (languageId !== 'plaintext') { return Object.hasOwn(LANGUAGES, languageId) ? LANGUAGES[languageId] : 'end'; }
   // VS Code calls every file it doesn't know plain text, so an unknown extension isn't proof that it is.
   const extension = /[^/]\.([^./]+)$/.exec(fileName)?.[1].toLowerCase();
-  if (extension === undefined) { return free; }
+  if (extension === undefined) { return PROSE_NAME.test(fileName.slice(fileName.lastIndexOf('/') + 1)) ? free : 'end'; }
+  if (CODE_TXT.test(fileName)) { return 'end'; }
   return Object.hasOwn(BY_EXTENSION, extension) ? BY_EXTENSION[extension] : 'end';
 }

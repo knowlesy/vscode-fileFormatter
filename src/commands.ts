@@ -40,31 +40,48 @@ function report(result: Tidied, formatter = '', hint = ''): void {
 
 const showQuietly = (text: string): void => { vscode.window.setStatusBarMessage(`$(check) ${text}`, STATUS_MS); };
 
+/** The editor showing this document, if it is the one in front. */
+const inFront = (document: vscode.TextDocument): vscode.TextEditor | undefined => (vscode.window.activeTextEditor?.document === document ? vscode.window.activeTextEditor : undefined);
+
+const refusedEdit = (): void => { void vscode.window.showWarningMessage('Nothing was changed: the file is read-only, or it changed in the meantime.'); };
+
 async function apply(editor: vscode.TextEditor, result: Tidied, formatter?: string, hint?: string): Promise<void> {
-  if (await applyToEditor(editor, result)) { report(result, formatter, hint); } else { void vscode.window.showWarningMessage('Nothing was changed: the file is read-only, or it changed in the meantime.'); }
+  if (await applyToEditor(editor, result)) { report(result, formatter, hint); } else { refusedEdit(); }
 }
 
-/** Inspects the editor's text. Call it just before the edit, so nothing can change in between. */
-function inspectEditor(editor: vscode.TextEditor, everywhere = false, before = ''): Inspected | undefined {
-  const inspected = inspect(editor.document, everywhere);
+/** For a file the user has moved away from. It is changed where it is, without being shown. */
+async function applyHidden(document: vscode.TextDocument, { edits, lineEnding }: Tidied): Promise<boolean> {
+  if (!edits.length && lineEnding === undefined) { return true; }
+  const edit = new vscode.WorkspaceEdit();
+  edit.set(document.uri, lineEnding === undefined ? edits : [...edits, vscode.TextEdit.setEndOfLine(lineEnding)]);
+  return vscode.workspace.applyEdit(edit);
+}
+
+/** Inspects the text. Call it just before the edit, so nothing can change in between. */
+function inspectText(document: vscode.TextDocument, everywhere = false, before = ''): Inspected | undefined {
+  const inspected = inspect(document, everywhere);
   if (typeof inspected !== 'string') { return inspected; }
   void vscode.window.showInformationMessage(`${before} Nothing was tidied, because ${inspected}.`.trim());
   return undefined;
 }
+
+const MOVED_ON = "The file couldn't be shown again for the formatter, so nothing was changed.";
 
 /** Runs the formatter the user has for this language, then tidies. A file that can't be tidied isn't formatted either. */
 export async function tidyCurrent(): Promise<void> {
   const editor = await currentEditor();
   if (!editor) { return; }
   const { document } = editor, settings = await settingsFor(document), mixed = await isMixedOnDisk(document);
-  if (!inspectEditor(editor)) { return; }
+  if (!inspectText(document)) { return; }
   const chosen = selectedLines(editor), lineCount = document.lineCount;
   const formatter = await (chosen ? formatLines(editor, chosen) : runFormatter(document));
-  if (vscode.window.activeTextEditor?.document !== document) { return; }
-  const inspected = inspectEditor(editor, false, formatter);
+  if (formatter === undefined) { void vscode.window.showInformationMessage(MOVED_ON); return; }
+  const inspected = inspectText(document, false, formatter);
   if (!inspected) { return; }
-  const ranges = chosen && linesAfter(editor, chosen, document.lineCount - lineCount);
-  await apply(editor, ranges ? tidyText(inspected, settings, ranges) : tidyFile(document, inspected, settings, mixed), formatter);
+  const front = inFront(document);
+  const ranges = chosen && linesAfter(front ?? editor, chosen, document.lineCount - lineCount);
+  const result = ranges ? tidyText(inspected, settings, ranges) : tidyFile(document, inspected, settings, mixed);
+  if (front) { await apply(front, result, formatter); } else if (await applyHidden(document, result)) { report(result, formatter); } else { refusedEdit(); }
 }
 
 /** The chosen lines, after a formatter made the file longer or shorter inside them. */
@@ -74,7 +91,7 @@ function linesAfter(editor: vscode.TextEditor, chosen: LineRange[], added: numbe
 }
 
 /** Selects whole lines first, because some formatters also change the line a selection only just touches. */
-async function formatLines(editor: vscode.TextEditor, chosen: LineRange[]): Promise<string> {
+async function formatLines(editor: vscode.TextEditor, chosen: LineRange[]): Promise<string | undefined> {
   const before = editor.selections, { document } = editor, { version } = document;
   editor.selections = chosen.map(({ first, last }) => new vscode.Selection(first, 0, last, document.lineAt(last).text.length));
   const result = await runFormatter(document, true);
@@ -82,10 +99,33 @@ async function formatLines(editor: vscode.TextEditor, chosen: LineRange[]): Prom
   return result;
 }
 
+const isPreview = ({ uri }: vscode.TextDocument): boolean => vscode.window.tabGroups.all.flatMap(group => group.tabs)
+  .some(tab => tab.isPreview && tab.input instanceof vscode.TabInputText && tab.input.uri.toString() === uri.toString());
+
+/**
+ * Shows the file again, also when it seems to be in front already: a tab that is just being shown isn't known here yet.
+ * A diff or another special editor that is in front is left as it is.
+ */
+async function bringToFront(document: vscode.TextDocument): Promise<boolean> {
+  const front = inFront(document), tab = vscode.window.tabGroups.activeTabGroup.activeTab;
+  if (front && !(tab?.input instanceof vscode.TabInputText)) { return true; }
+  const column = front?.viewColumn ?? vscode.window.visibleTextEditors.find(e => e.document === document)?.viewColumn;
+  try { await vscode.window.showTextDocument(document, { viewColumn: column, preview: isPreview(document) }); } catch { return false; }
+  return !!inFront(document);
+}
+
 /** Runs the formatter VS Code uses for this language, and says what came of it. VS Code doesn't tell an extension whether there is one, or that it failed. */
-async function runFormatter(document: vscode.TextDocument, selection = false): Promise<string> {
+async function runFormatter(document: vscode.TextDocument, selection = false): Promise<string | undefined> {
   const before = document.version;
+  // VS Code formats whatever is in front. Another tab may have been shown meanwhile, so its own file is put back first.
+  let other: vscode.TextEditor | undefined;
+  const listener = vscode.window.onDidChangeActiveTextEditor(editor => { if (editor && editor.document !== document) { other = editor; } });
+  const elsewhere = vscode.window.activeTextEditor;
+  if (elsewhere && elsewhere.document !== document) { other = elsewhere; }
+  if (!await bringToFront(document)) { listener.dispose(); return undefined; }
   try { await vscode.commands.executeCommand(selection ? 'editor.action.formatSelection' : 'editor.action.formatDocument'); } catch { /* The message below covers it. */ }
+  listener.dispose();
+  if (other) { await vscode.window.showTextDocument(other.document, { viewColumn: other.viewColumn, preview: isPreview(other.document) }); }
   if (document.version !== before) { return FORMATTED; }
   return `The formatter changed nothing. It may have failed, or there isn't one for ${selection ? 'selected lines in ' : ''}${document.languageId}.`;
 }
@@ -105,14 +145,15 @@ export async function format(none: boolean): Promise<void> {
   const editor = await currentEditor();
   if (!editor) { return; }
   if (none) { void vscode.window.showInformationMessage(`Nothing was changed, because VS Code has no formatter for ${editor.document.languageId}.`); return; }
-  showQuietly(await runFormatter(editor.document));
+  const result = await runFormatter(editor.document);
+  if (result === undefined) { void vscode.window.showInformationMessage(MOVED_ON); } else { showQuietly(result); }
 }
 
 export async function removeBlankLines(most: 'none' | 'setting', everywhere = false): Promise<void> {
   const editor = await currentEditor();
   if (!editor) { return; }
   const { maxBlankLines } = await settingsFor(editor.document);
-  const inspected = inspectEditor(editor, everywhere);
+  const inspected = inspectText(editor.document, everywhere);
   if (!inspected) { return; }
   const options = { trimTrailing: false, finalNewline: false, maxBlank: most === 'none' ? 0 : maxBlankLines };
   const result = tidyText(inspected, options, selectedLines(editor));
@@ -122,7 +163,7 @@ export async function removeBlankLines(most: 'none' | 'setting', everywhere = fa
 export async function convertIndentation(to: 'tabs' | 'spaces'): Promise<void> {
   const editor = await currentEditor();
   if (!editor) { return; }
-  const style = await styleFor(editor.document.uri), inspected = inspectEditor(editor);
+  const style = await styleFor(editor.document.uri), inspected = inspectText(editor.document);
   if (!inspected) { return; }
   const tabSize = style.tabSize ?? (Number(editor.options.tabSize) || 4);
   const { edits, kept, refused } = planIndent(inspected.lines, inspected.protection, inspected.rules, to, tabSize, selectedLines(editor));

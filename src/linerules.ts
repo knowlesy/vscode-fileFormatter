@@ -106,7 +106,7 @@ export function scanMakefile(lines: string[]): Protection {
   let depth = 0;
   lines.forEach((line, row) => {
     const inside = depth > 0;
-    if (/^ *(override +|export +)*define\b/.test(line)) { depth++; } else if (/^ *endef\b/.test(line)) { depth = Math.max(0, depth - 1); }
+    if (/^[ \t]*(?:(?:override|export|unexport|private)[ \t]+)*define(?![\w-])/.test(line)) { depth++; } else if (/^ *endef\b/.test(line)) { depth = Math.max(0, depth - 1); }
     guards[row].indent = 'Make needs its tabs';
     if (inside) { guards[row].trailing = guards[row].blank = 'inside define'; }
     else if (line !== '' && isBlank(line)) { guards[row].trailing = guards[row].blank = 'may be an empty recipe'; }
@@ -123,6 +123,10 @@ export function scanDockerfile(lines: string[]): Protection {
   let multiline = false;
   for (let row = 0; row < lines.length; row++) {
     if (/^\s*#/.test(lines[row])) { continue; }
+    // Docker takes what is joined to the name, as in <<EOF>file, to be part of the name. A shell wouldn't.
+    for (const [, , word] of lines[row].matchAll(/(?:^|\s)\d*<<-?\s*(["']?)([^\s<"'>|&;]+)\1[>|&;]/g)) {
+      if ((lastRows.get(word) ?? -1) > row) { throw new Unsure('a heredoc with something joined to its name', row); }
+    }
     for (const [, tabs, , word] of [...lines[row].matchAll(/(?:^|\s)\d*<<(-?)\s*(["']?)([^\s<"']+)\2(?=\s|$)/g)]) {
       if ((lastRows.get(word) ?? -1) <= row) { continue; }
       const end = lines.findIndex((line, i) => i > row && (tabs ? line.replace(/^\t+/, '') : line) === word);

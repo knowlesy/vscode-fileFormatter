@@ -107,7 +107,7 @@ test('Apache files are tidied, unless they hold Perl', () => {
 });
 
 test('files are recognised by name when no extension knows the language', () => {
-  const same = (name: string, language: string, id = 'plaintext'): void => assert.equal(rulesFor(id, name), rulesFor(language, 'x'), name);
+  const same = (name: string, language: string, id = 'plaintext'): void => assert.equal(rulesFor(id, name), rulesFor(language, 'x.txt'), name);
   for (const name of ['main.tf', 'a.tfvars', 'a.tofu', 'a.pkr.hcl', '.terraform.lock.hcl']) { same(name, 'terraform'); }
   for (const [name, language] of [['a.bicep', 'bicep'], ['a.bicepparam', 'bicep'], ['a.pp', 'puppet'], ['Caddyfile', 'caddyfile'], ['Caddyfile.dev', 'caddyfile'], ['a.rego', 'rego'], ['a.libsonnet', 'jsonnet'],
     ['a.cue', 'cue'], ['a.nix', 'nix'], ['justfile', 'just'], ['.justfile', 'just'], ['a.just', 'just'], ['.env', 'dotenv'], ['.env.local', 'dotenv'], ['app.env', 'dotenv'], ['a.service', 'systemd-unit-file']]) { same(name, language); }

@@ -3,7 +3,9 @@ import { tidyAutomatically } from './automatic';
 import { convertIndentation, format, removeBlankLines, tidyCurrent } from './commands';
 import { tidyChosen, tidyUncommitted } from './folder';
 import { hiddenCharacters } from './reveal';
+import { read } from './settings';
 import { placeRefusal } from './target';
+import { isBoolean, isOneOf } from './values';
 
 const MENU: [label: string, command: string][] = [
   ['$(wand) Tidy File', 'tidy'], ['$(symbol-structure) Format Code', 'format'],
@@ -22,10 +24,10 @@ export function activate(context: vscode.ExtensionContext): void {
 
   const updateStatus = (): void => {
     const uri = vscode.window.activeTextEditor?.document.uri;
-    const settings = vscode.workspace.getConfiguration('simpleFileFormatter'), straightAway = settings.get('statusBarClick') !== 'menu';
+    const settings = vscode.workspace.getConfiguration('simpleFileFormatter'), straightAway = read(settings, 'statusBarClick', isOneOf('tidy', 'menu'), 'tidy') === 'tidy';
     status.tooltip = straightAway ? tidyTooltip : 'Tidy, format and remove blank lines';
     status.command = straightAway ? 'simpleFileFormatter.tidy' : 'simpleFileFormatter.showMenu';
-    if (settings.get('showStatusBarItem', true) && uri && !placeRefusal(uri)) { status.show(); } else { status.hide(); }
+    if (read(settings, 'showStatusBarItem', isBoolean, true) && uri && !placeRefusal(uri)) { status.show(); } else { status.hide(); }
   };
 
   context.subscriptions.push(
@@ -44,7 +46,7 @@ export function activate(context: vscode.ExtensionContext): void {
     vscode.window.onDidChangeActiveTextEditor(updateStatus),
     vscode.workspace.onDidChangeConfiguration(e => { if (e.affectsConfiguration('simpleFileFormatter')) { updateStatus(); } }),
     ...tidyAutomatically(),
-    ...hiddenCharacters(),
+    ...hiddenCharacters(context.workspaceState),
   );
   updateStatus();
 }

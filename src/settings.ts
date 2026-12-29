@@ -5,6 +5,7 @@ import { ConfigFile, FileStyle, fileStyle, readConfigFile } from './editorconfig
 import { glob } from './glob';
 import { LineEnding } from './lineendings';
 import { Options } from './plan';
+import { firstValid, isBoolean, isCount, isOneOf, Valid } from './values';
 
 const MAX_CONFIG_BYTES = 200_000;
 
@@ -16,15 +17,22 @@ export interface Settings extends Options {
 
 const section = (scope: vscode.ConfigurationScope): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('simpleFileFormatter', scope);
 
+/** One setting. A value of the wrong kind counts as the default, which can differ by language. */
+export function read<T>(config: vscode.WorkspaceConfiguration, name: string, valid: Valid<T>, fallback: T): T {
+  const found = config.inspect<unknown>(name);
+  return firstValid([config.get<unknown>(name), found?.defaultLanguageValue, found?.defaultValue], valid, fallback);
+}
+
 export async function settingsFor(document: { uri: vscode.Uri; languageId: string }, configs?: ConfigCache): Promise<Settings> {
   const config = section(document), style = await styleFor(document.uri, configs);
-  const maxBlankLines = Math.max(0, Math.floor(Number(config.get('maxBlankLines', 1))) || 0);
-  const named = ({ lf: '\n', crlf: '\r\n', keep: 'keep' } as const)[config.get<string>('lineEndings', 'match')] ?? 'match';
+  const flag = (name: string): boolean => read(config, name, isBoolean, true);
+  const maxBlankLines = read(config, 'maxBlankLines', isCount(20), 1);
+  const named = ({ lf: '\n', crlf: '\r\n', keep: 'keep', match: 'match' } as const)[read(config, 'lineEndings', isOneOf('match', 'lf', 'crlf', 'keep'), 'match')];
   return {
-    trimTrailing: style.trimTrailing ?? config.get('trimTrailingSpaces', true),
-    maxBlank: config.get('squeezeBlankLines', true) ? maxBlankLines : undefined,
+    trimTrailing: style.trimTrailing ?? flag('trimTrailingSpaces'),
+    maxBlank: flag('squeezeBlankLines') ? maxBlankLines : undefined,
     maxBlankLines,
-    finalNewline: style.finalNewline ?? config.get('finalNewline', true),
+    finalNewline: style.finalNewline ?? flag('finalNewline'),
     lineEndings: style.lineEnding ?? named,
   };
 }
@@ -32,7 +40,7 @@ export async function settingsFor(document: { uri: vscode.Uri; languageId: strin
 /** When a file can be tidied without being asked. Each is a setting. */
 export type Moment = 'tidyOnSave' | 'tidyOnClickOut' | 'tidyOnLeaveWindow';
 
-export const tidiesOn = (document: vscode.TextDocument, moment: Moment): boolean => section(document).get(moment, false);
+export const tidiesOn = (document: vscode.TextDocument, moment: Moment): boolean => read(section(document), moment, isBoolean, false);
 
 /** True if the settings leave out this language or path. */
 export function isExcluded(uri: vscode.Uri, languageId?: string): boolean {

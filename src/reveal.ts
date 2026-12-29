@@ -2,20 +2,29 @@
 
 import * as vscode from 'vscode';
 import { afterClick, DOUBLE_CLICK_MS, DoubleClick, findHidden, Hidden, labelledByVsCode, MAX_HIDDEN, Shown } from './hidden';
-import { plural } from './summary';
+import { read } from './settings';
+import { plainName, plural } from './summary';
 import { MAX_BYTES, refusal, TOO_LARGE } from './target';
 import { splitLines } from './text';
+import { isBoolean } from './values';
 
 const STATUS_MS = 6000;
 const MAX_HIGHLIGHTS = 10_000;
 const REDRAW_MS = 150;
+const LIMITED = `Only the first ${MAX_HIGHLIGHTS.toLocaleString('en')} hidden characters are lit.`;
 const EVERYWHERE = 'showHiddenCharactersEverywhere';
 const BUTTON = 'showHiddenCharactersButton';
 
 const settings = (): vscode.WorkspaceConfiguration => vscode.workspace.getConfiguration('simpleFileFormatter');
 
-/** The files lit on their own. Forgotten when VS Code closes. */
+const enabled = (name: string): boolean => read(settings(), name, isBoolean, false);
+
+/** The files lit on their own. Forgotten when VS Code closes, but kept when the window is reloaded. */
 const files = new Set<string>();
+const KEPT = 'hiddenCharacterFiles';
+/** VS Code's main process keeps its number through Reload Window, and gets a new one when VS Code starts again. */
+const running = (): string => process.env.VSCODE_PID ?? vscode.env.sessionId;
+let keep: () => void = () => { /* Set when the extension starts. */ };
 let always = false;
 let saving: Thenable<unknown> = Promise.resolve();
 let redraw: () => void = () => { /* Set when the extension starts. */ };
@@ -31,14 +40,18 @@ function show(uri: vscode.Uri | undefined, shown: Shown): void {
     always = shown === 'always';
     const value = always || undefined;
     saving = saving.then(() => settings().update(EVERYWHERE, value, vscode.ConfigurationTarget.Global)).then(undefined, (error: Error) => {
-      void vscode.window.showWarningMessage(`That choice couldn't be saved in your settings: ${error.message}`);
+      void vscode.window.showWarningMessage(`That choice couldn't be saved in your settings: ${plainName(error.message)}`);
     });
   }
+  keep();
   redraw();
 }
 
 /** The commands, the highlights and the status bar button. */
-export function hiddenCharacters(): vscode.Disposable[] {
+export function hiddenCharacters(memory: vscode.Memento): vscode.Disposable[] {
+  const before = memory.get<{ running: string; files: string[] }>(KEPT);
+  if (before?.running === running()) { before.files.forEach(file => files.add(file)); }
+  keep = () => { void memory.update(KEPT, { running: running(), files: [...files] }); };
   // Characters with no width also get a block in front of them, or there would be nothing to see.
   const color = new vscode.ThemeColor('editorWarning.foreground');
   const base = {
@@ -53,10 +66,20 @@ export function hiddenCharacters(): vscode.Disposable[] {
   button.command = 'simpleFileFormatter.clickHiddenCharacters';
   const clicks = new DoubleClick();
 
+  /** Files whose highlights stopped at the limit, and whether the user was told. */
+  const stopped = new WeakSet<vscode.TextDocument>();
+
   const draw = (editor: vscode.TextEditor): void => {
     const { document } = editor;
     const text = shownFor(document.uri) === 'off' || document.uri.scheme === 'output' ? '' : document.getText();
-    const found = text && text.length <= MAX_BYTES ? findHidden(splitLines(text), MAX_HIGHLIGHTS) : [];
+    const all = text && text.length <= MAX_BYTES ? findHidden(splitLines(text), MAX_HIGHLIGHTS) : [];
+    const found = all.slice(0, MAX_HIGHLIGHTS);
+    if (all.length > MAX_HIGHLIGHTS) {
+      if (!stopped.has(document)) { vscode.window.setStatusBarMessage(`$(warning) ${LIMITED}`, STATUS_MS); }
+      stopped.add(document);
+    } else {
+      stopped.delete(document);
+    }
     const labels = vscode.workspace.getConfiguration('editor', document).get('renderControlCharacters', true);
     // A block in front of a space or of VS Code's own label would mark the same character twice.
     // VS Code draws the last three as a \ufffd of their own, so they have width too.
@@ -69,16 +92,22 @@ export function hiddenCharacters(): vscode.Disposable[] {
 
   const updateButton = (): void => {
     const editor = vscode.window.activeTextEditor;
-    if (!editor || !settings().get(BUTTON, false)) { button.hide(); return; }
-    const shown = shownFor(editor.document.uri);
-    button.text = { off: '$(eye-closed) Hidden: Off', file: '$(eye) Hidden: This File', always: '$(eye) Hidden: All Files' }[shown];
-    button.tooltip = shown === 'off' ? 'Show hidden characters. One click: this file. Two quick clicks: all files.'
-      : 'Hidden characters are shown. One click: off. Two quick clicks: all files.';
+    if (!editor || !enabled(BUTTON)) { button.hide(); return; }
+    const { document } = editor, shown = shownFor(document.uri);
+    const big = shown !== 'off' && document.getText().length > MAX_BYTES;
+    button.text = big ? '$(warning) Hidden: Too Big' : { off: '$(eye-closed) Hidden: Off', file: '$(eye) Hidden: This File', always: '$(eye) Hidden: All Files' }[shown];
+    const state = {
+      off: 'Show hidden characters. One click: this file. Two quick clicks: all files.',
+      file: 'Hidden characters are shown in this file. One click: off. Two quick clicks: all files.',
+      always: 'Hidden characters are shown in all files. One click: off for every file. Two quick clicks: stay on for all files.',
+    }[shown];
+    const why = big ? `Hidden characters aren't shown in this file, because ${TOO_LARGE}. ` : stopped.has(document) ? `${LIMITED} ` : '';
+    button.tooltip = `${why}${state}`;
     button.show();
   };
 
   redraw = () => { vscode.window.visibleTextEditors.forEach(draw); updateButton(); };
-  always = settings().get(EVERYWHERE, false);
+  always = enabled(EVERYWHERE);
 
   // Waits a moment while the user types, without putting the redraw off again at every key.
   let waiting: NodeJS.Timeout | undefined;
@@ -90,6 +119,7 @@ export function hiddenCharacters(): vscode.Disposable[] {
       waiting = undefined;
       vscode.window.visibleTextEditors.filter(e => changed.has(e.document)).forEach(draw);
       changed.clear();
+      updateButton();
     }, REDRAW_MS);
   };
 
@@ -109,8 +139,8 @@ export function hiddenCharacters(): vscode.Disposable[] {
     vscode.workspace.onDidChangeTextDocument(onType),
     vscode.workspace.onDidChangeConfiguration(e => {
       if (e.affectsConfiguration(`simpleFileFormatter.${EVERYWHERE}`)) {
-        always = settings().get(EVERYWHERE, false);
-        if (always) { files.clear(); }
+        always = enabled(EVERYWHERE);
+        if (always) { files.clear(); keep(); }
         redraw();
       } else if (e.affectsConfiguration(`simpleFileFormatter.${BUTTON}`)) { updateButton(); }
       if (e.affectsConfiguration('editor.renderControlCharacters')) { redraw(); }
@@ -141,9 +171,15 @@ async function showAndList(): Promise<void> {
 function pickHidden(editor: vscode.TextEditor, found: Hidden[]): Promise<Hidden[] | undefined> {
   const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { hidden: Hidden }>();
   const total = !found.length ? 'No hidden characters' : found.length > MAX_HIDDEN ? `First ${plural(MAX_HIDDEN, 'hidden character')}` : plural(found.length, 'hidden character');
-  pick.title = `${total}. Eye: 1 click this file, 2 clicks all files`;
-  pick.buttons = [{ iconPath: new vscode.ThemeIcon('eye'), tooltip: 'Keep showing them and close this list. One click: this file. Two quick clicks: all files.' }];
-  pick.placeholder = found.length ? 'Tick the ones to remove, then click OK' : 'Nothing to remove';
+  // The list stops sooner than the highlights do, so the file is counted again.
+  const tooMany = findHidden(splitLines(editor.document.getText()), MAX_HIGHLIGHTS).length > MAX_HIGHLIGHTS ? `. ${LIMITED}` : '';
+  pick.title = always ? `${total}. Shown in all files. Eye: 1 click this file only${tooMany}` : `${total}. Eye: 1 click this file, 2 clicks all files${tooMany}`;
+  pick.buttons = [{
+    iconPath: new vscode.ThemeIcon('eye'),
+    tooltip: always ? 'On for all files now. One click: keep this file only, and turn it off for every other file. Two quick clicks: stay on for all files. Either one closes this list.'
+      : 'Keep showing them and close this list. One click: this file. Two quick clicks: all files.',
+  }];
+  pick.placeholder = found.length ? 'Tick, then OK, to remove' : 'Nothing to remove';
   pick.canSelectMany = true;
   pick.items = found.slice(0, MAX_HIDDEN).map(hidden => ({
     hidden, label: `Line ${hidden.line + 1}, column ${hidden.char + 1}`, description: `${hidden.name} (${hidden.code})${hidden.replacement ? ', becomes a space' : ''}`,
