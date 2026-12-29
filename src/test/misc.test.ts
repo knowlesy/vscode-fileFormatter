@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { findHidden, MAX_HIDDEN } from '../hidden';
+import { afterClick, DOUBLE_CLICK_MS, DoubleClick, findHidden, labelledByVsCode, MAX_HIDDEN } from '../hidden';
 import { rulesFor } from '../languages';
 import { hasMixedEndings, lineEndingRefusal } from '../lineendings';
 import { protect } from '../protect';
@@ -78,10 +78,29 @@ test('the manifest, the code and the README agree', () => {
     assert.ok(source.includes(`command('${command.split('.')[1]}'`), `${command} is registered`);
     if (title !== 'Show Menu') { assert.ok(readme.includes(title.replace('...', '')), `${title} is in the README`); }
   }
-  for (const [key, { default: value, description, markdownDescription }] of Object.entries<any>(manifest.contributes.configuration.properties)) {
+  for (const [key, { default: value, description, markdownDescription }] of manifest.contributes.configuration.flatMap((section: any) => Object.entries<any>(section.properties))) {
     assert.ok(source.includes(`'${key.split('.')[1]}'`), `${key} is used`);
     assert.ok(description ?? markdownDescription);
     assert.ok(readme.includes(`| \`${key}\` | \`${JSON.stringify(value).replace(/^"|"$/g, '')}\` |`), `${key} is in the README with its default`);
   }
   assert.doesNotMatch(JSON.stringify(manifest) + readme, /\bnative/i);
+});
+
+test('two clicks close together count as a double click, and a third starts again', () => {
+  const clicks = new DoubleClick();
+  assert.equal(clicks.isSecond(1000), false);
+  assert.equal(clicks.isSecond(1000 + DOUBLE_CLICK_MS), true);
+  assert.equal(clicks.isSecond(1001 + DOUBLE_CLICK_MS), false);
+  assert.equal(clicks.isSecond(1002 + 2 * DOUBLE_CLICK_MS), false);
+});
+
+test('one click turns hidden characters on in this file or off, two turn them on everywhere', () => {
+  assert.equal(afterClick('off', false), 'file');
+  assert.equal(afterClick('file', false), 'off');
+  assert.equal(afterClick('always', false), 'off');
+  for (const shown of ['off', 'file', 'always'] as const) { assert.equal(afterClick(shown, true), 'always'); }
+});
+
+test('characters VS Code writes out itself are told apart', () => {
+  assert.deepEqual(findHidden(['\u200b\u200e\u202e\u2066\ufeff\u00a0']).map(labelledByVsCode), [false, true, true, true, false, false]);
 });

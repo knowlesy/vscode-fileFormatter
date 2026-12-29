@@ -11,7 +11,7 @@ Remove blank lines, trim spaces and format code, without changing what a file me
 
 ## Use it
 
-Click **Tidy** in the status bar and pick what to do. The same commands are in the Command Palette under **Simple File Formatter**.
+Click **Tidy** in the status bar and the open file is tidied. For everything else, run **Simple File Formatter: Show Menu** in the Command Palette, where each command is also listed.
 
 | Command | What it does |
 | --- | --- |
@@ -21,13 +21,30 @@ Click **Tidy** in the status bar and pick what to do. The same commands are in t
 | **Remove All Blank Lines** | Removes them all, apart from the ones that count |
 | **Remove All Blank Lines, Even Inside Strings** | Removes them all, with no protection. This can change what the file means. |
 | **Convert Tabs to Spaces**, **Convert Spaces to Tabs** | Changes the indentation, using the editor's tab size |
-| **Find Hidden Characters** | Lists zero-width spaces, non-breaking spaces and similar, and removes the ones you tick. Click the eye at the top of the list to highlight them all in the file. |
+| **Show Hidden Characters** | Highlights zero-width spaces, non-breaking spaces and similar, and lists them so you can remove the ones you tick. See [Hidden characters](#hidden-characters). |
+| **Hide Hidden Characters** | Takes the highlights away again |
 | **Tidy Folder** | Tidies every file in a folder, without running a formatter. Also in the Explorer's right-click menu for folders. |
 | **Tidy Uncommitted Files** | Tidies the files Git lists as changed or new, without running a formatter |
 
-Select some lines first to work on those only. **Tidy File** then uses the formatter for selected lines, if there is one. **Format Code** and **Find Hidden Characters** always use the whole file.
+Select some lines first to work on those only. **Tidy File** then uses the formatter for selected lines, if there is one. **Format Code** and **Show Hidden Characters** always use the whole file.
 
-![The Tidy menu open over an untidy file](images/screenshots/menu.png)
+To have a click on **Tidy** open this menu instead, set `simpleFileFormatter.statusBarClick` to `menu`.
+
+### Hidden characters
+
+Run **Show Hidden Characters**. They light up in the file and stay lit while you click elsewhere, type or change tab. A list opens too: tick the ones to remove, or press Escape to close it.
+
+![A zero-width space and two non-breaking spaces, highlighted](images/screenshots/hidden.png)
+
+| State | How to get it |
+| --- | --- |
+| Off, as it starts | **Hide Hidden Characters**, or one click on the status bar button while they are shown |
+| On, in this file | **Show Hidden Characters**, or one click on the eye at the top of the list. It lasts until you close VS Code. |
+| On, in all files | Two quick clicks on the eye. It is kept in your settings until you turn it off. |
+
+For a button in the status bar, tick `simpleFileFormatter.showHiddenCharactersButton`. It says which state you are in. Click it once for this file, twice quickly for all files, and once more to turn them off.
+
+VS Code writes some direction marks out itself, such as `[U+202E]`. Those only get the colour around the label. In code files VS Code may also draw its own box around some characters.
 
 ### Tidy automatically
 
@@ -85,9 +102,11 @@ Files such as `main.tf`, `Caddyfile` or `nginx.conf` are recognised by name, so 
 | `simpleFileFormatter.excludeLanguages` | `[]` | Languages to skip in folders and when tidying automatically, such as `markdown` |
 | `simpleFileFormatter.excludePaths` | `[]` | Files and folders to skip in folders and when tidying automatically, such as `dist` or `**/*.min.js` |
 | `simpleFileFormatter.showStatusBarItem` | `true` | Shows **Tidy** in the status bar |
-| `simpleFileFormatter.statusBarClick` | `menu` | What clicking **Tidy** does: `menu` opens the menu, `tidy` tidies the file straight away |
+| `simpleFileFormatter.statusBarClick` | `tidy` | What clicking **Tidy** does: `tidy` tidies the file straight away, `menu` opens the menu |
+| `simpleFileFormatter.showHiddenCharactersButton` | `false` | Shows a button for hidden characters in the status bar |
+| `simpleFileFormatter.showHiddenCharactersEverywhere` | `false` | Shows hidden characters in all files |
 
-The first eight can also be set for one language, for example `"[markdown]": { "simpleFileFormatter.tidyOnSave": false }`.
+The settings for tidying, and for tidying automatically, can also be set for one language, for example `"[markdown]": { "simpleFileFormatter.tidyOnSave": false }`.
 
 An `.editorconfig` file wins over these settings for `trim_trailing_whitespace`, `insert_final_newline`, `end_of_line`, `indent_size` and `tab_width`. Protected text stays protected.
 

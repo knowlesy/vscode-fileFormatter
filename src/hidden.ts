@@ -25,3 +25,25 @@ export function findHidden(lines: string[], limit = MAX_HIDDEN): Hidden[] {
   }
   return found;
 }
+
+/** Whether hidden characters are lit: not at all, in this file only, or in every file. */
+export type Shown = 'off' | 'file' | 'always';
+
+/** VS Code has no double-click event, so two clicks this close together count as one. */
+export const DOUBLE_CLICK_MS = 500;
+
+/** Tells the second of two quick clicks from a single one. A third click starts again. */
+export class DoubleClick {
+  private first = -Infinity;
+  isSecond(now = Date.now()): boolean {
+    const second = now - this.first <= DOUBLE_CLICK_MS;
+    this.first = second ? -Infinity : now;
+    return second;
+  }
+}
+
+/** What a click on the status bar button leads to. */
+export const afterClick = (shown: Shown, second: boolean): Shown => (second ? 'always' : shown === 'off' ? 'file' : 'off');
+
+/** VS Code writes these out as [U+202E] and so on, unless editor.renderControlCharacters is off. */
+export const labelledByVsCode = ({ code }: Hidden): boolean => /^U\+(200[EF]|202[A-E]|206[6-9])$/.test(code);

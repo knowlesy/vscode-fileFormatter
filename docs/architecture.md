@@ -6,6 +6,7 @@ The extension answers one question, "which spaces can go?", and lets VS Code mak
 flowchart TD
   subgraph VS Code side
     C[commands.ts<br>open editor] --> T
+    R[reveal.ts, hidden.ts<br>hidden characters]
     S[automatic.ts, cursor.ts<br>on save, click out, leave window] --> T
     F[folder.ts<br>many files] --> T
     G[git.ts<br>uncommitted files] --> F
@@ -31,6 +32,10 @@ flowchart TD
 4. `tidy.ts` turns that into VS Code edits. A command applies them as one undo step.
 
 **Tidy File** checks the file, runs VS Code's own Format Document or Format Selection command, then does the steps above on the result. It uses that command because it picks the formatter the user chose. VS Code closes the undo step after it, so the two parts can't share one.
+
+## Hidden characters
+
+`hidden.ts` finds them and decides what one or two clicks mean. `reveal.ts` draws them in every editor on show, and keeps the state: a list of files in memory for "this file", and one user setting for "all files". VS Code has no double-click event, so two clicks within half a second count as one double click. A single click on the status bar button acts at once. A single click on the eye waits that half second, so the list is still there for a second click.
 
 ## Tidying automatically
 

@@ -1,18 +1,15 @@
 // The commands that work on the open editor.
 
 import * as vscode from 'vscode';
-import { findHidden, Hidden, MAX_HIDDEN } from './hidden';
 import { planIndent } from './indent';
 import { hasMixedEndings } from './lineendings';
 import { LineRange } from './plan';
 import { settingsFor, styleFor } from './settings';
-import { describeChanges, describeKept, plural } from './summary';
+import { describeChanges, describeKept } from './summary';
 import { MAX_BYTES, refusal } from './target';
-import { splitLines } from './text';
 import { applyToEditor, inspect, Inspected, Tidied, tidyFile, tidyText, toTextEdit } from './tidy';
 
 const STATUS_MS = 6000;
-const MAX_HIGHLIGHTS = 10_000;
 const FORMATTED = 'Formatted the code.';
 const EVERYWHERE = 'Remove All Blank Lines, Even Inside Strings';
 
@@ -132,66 +129,4 @@ export async function convertIndentation(to: 'tabs' | 'spaces'): Promise<void> {
   if (refused) { void vscode.window.showInformationMessage(`The indentation wasn't changed: ${refused}.`); return; }
   await apply(editor, { edits: edits.map(toTextEdit), changes: { indented: edits.length }, kept, notes: [] });
   editor.options = { insertSpaces: to === 'spaces', tabSize };
-}
-
-/** Lists characters that can't be seen, and removes the ones the user ticks. */
-export async function findHiddenCharacters(): Promise<void> {
-  const editor = await currentEditor();
-  if (!editor) { return; }
-  const { document } = editor, version = document.version;
-  const found = findHidden(splitLines(document.getText()));
-  if (!found.length) { void vscode.window.showInformationMessage('No hidden characters found.'); return; }
-  const chosen = await pickHidden(editor, found);
-  if (!chosen?.length) { return; }
-  if (document.version !== version) { void vscode.window.showWarningMessage('Nothing was removed: the file changed in the meantime.'); return; }
-  const done = await editor.edit(builder => {
-    for (const { line, char, replacement } of chosen) { builder.replace(new vscode.Range(line, char, line, char + 1), replacement); }
-  });
-  if (done) { vscode.window.setStatusBarMessage(`$(check) Removed ${plural(chosen.length, 'hidden character')}.`, STATUS_MS); } else { void vscode.window.showWarningMessage('Nothing was removed: the file is read-only.'); }
-}
-
-function pickHidden(editor: vscode.TextEditor, found: Hidden[]): Promise<Hidden[] | undefined> {
-  const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { hidden: Hidden }>();
-  const total = found.length > MAX_HIDDEN ? `the first ${plural(MAX_HIDDEN, 'hidden character')}` : plural(found.length, 'hidden character');
-  const highlight = toggleHighlight(editor, on => {
-    pick.title = `Found ${total}. Click the eye to ${on ? 'stop showing' : 'show'} them.`;
-    pick.buttons = [{ iconPath: new vscode.ThemeIcon(on ? 'eye-closed' : 'eye'), tooltip: on ? 'Click to stop' : 'Click to show' }];
-  });
-  pick.placeholder = 'Tick the ones to remove. Some may be there for a reason.';
-  pick.canSelectMany = true;
-  pick.items = found.slice(0, MAX_HIDDEN).map(hidden => ({
-    hidden, label: `Line ${hidden.line + 1}, column ${hidden.char + 1}`, description: `${hidden.name} (${hidden.code})${hidden.replacement ? ', becomes a space' : ''}`,
-  }));
-  return new Promise(resolve => {
-    pick.onDidChangeActive(([item]) => {
-      if (!item) { return; }
-      const { line, char } = item.hidden, range = new vscode.Range(line, char, line, char + 1);
-      editor.selection = new vscode.Selection(range.start, range.end);
-      editor.revealRange(range, vscode.TextEditorRevealType.InCenterIfOutsideViewport);
-    });
-    pick.onDidAccept(() => { resolve(pick.selectedItems.map(item => item.hidden)); pick.hide(); });
-    pick.onDidTriggerButton(highlight.toggle);
-    pick.onDidHide(() => { resolve(undefined); highlight.dispose(); pick.dispose(); });
-    pick.show();
-  });
-}
-
-/** Marks every hidden character in the file, or stops. Some have no width, so each also gets a block in front of it. */
-function toggleHighlight(editor: vscode.TextEditor, changed: (on: boolean) => void): { toggle: () => void; dispose: () => void } {
-  const color = new vscode.ThemeColor('editorWarning.foreground');
-  const style = vscode.window.createTextEditorDecorationType({
-    backgroundColor: color, overviewRulerColor: color, overviewRulerLane: vscode.OverviewRulerLane.Full,
-    before: { contentText: '\u00a0', backgroundColor: color, width: '1ch' },
-  });
-  let on = false;
-  changed(on);
-  return {
-    toggle: () => {
-      on = !on;
-      const found = on ? findHidden(splitLines(editor.document.getText()), MAX_HIGHLIGHTS) : [];
-      editor.setDecorations(style, found.map(({ line, char }) => new vscode.Range(line, char, line, char + 1)));
-      changed(on);
-    },
-    dispose: () => style.dispose(),
-  };
 }
