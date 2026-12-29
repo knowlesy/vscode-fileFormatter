@@ -39,7 +39,7 @@ Run **Show Hidden Characters**. They light up in the file and stay lit while you
 | State | How to get it |
 | --- | --- |
 | Off, as it starts | **Hide Hidden Characters**, or one click on the status bar button while they are shown |
-| On, in this file | **Show Hidden Characters**, or one click on the eye at the top of the list. It lasts until you close VS Code. |
+| On, in this file | **Show Hidden Characters**, or one click on the eye at the top of the list. It lasts through **Reload Window**, until you close VS Code. |
 | On, in all files | Two quick clicks on the eye. It is kept in your settings until you turn it off. |
 
 For a button in the status bar, tick `simpleFileFormatter.showHiddenCharactersButton`. It says which state you are in. Click it once for this file, twice quickly for all files, and once more to turn them off.
@@ -62,7 +62,7 @@ The last two only tidy files with unsaved changes, and don't save them for you. 
 
 ### Many files at once
 
-**Tidy Folder** and **Tidy Uncommitted Files** never run a formatter. They only tidy spaces, blank lines, line endings and the end of each file. They first count what would change. Then you choose: **Preview** shows every change, and you can untick any before you press **Apply**. **Tidy Now** goes ahead without the preview. Files are saved afterwards, except those that already had unsaved edits. After a preview, VS Code shows each changed file for a moment to save it.
+**Tidy Folder** and **Tidy Uncommitted Files** never run a formatter. They only tidy spaces, blank lines, line endings and the end of each file. They first count what would change. Then you choose: **Preview** shows every change, and you can untick any before you press **Apply**. **Tidy Now** goes ahead without the preview. Files are saved afterwards, except those that already had unsaved edits. Saving them doesn't set off format on save or other extensions' save steps. After a preview, VS Code shows each changed file for a moment to save it.
 
 ![The preview for a folder, with each file and its changes](images/screenshots/preview.png)
 

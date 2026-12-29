@@ -167,7 +167,7 @@ async function change(files: vscode.Uri[], configs: ConfigCache, preview: boolea
     }
   }
   if (preview && front) { await vscode.window.showTextDocument(front.document, front.viewColumn); }
-  const unsavedNote = failed ? ` ${plural(failed, 'file')} couldn't be saved.` : '';
+  const unsavedNote = failed ? ` ${plural(failed, 'file')} couldn't be saved, or changed in the meantime.` : '';
   void vscode.window.showInformationMessage(changed || failed ? `Tidied ${plural(changed, 'file')}.${unsavedNote}` : 'Nothing was changed.');
 }
 
