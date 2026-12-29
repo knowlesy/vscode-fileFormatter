@@ -35,9 +35,11 @@
   "capabilities": {
     "untrustedWorkspaces": {
       "supported": "limited",
-      "description": "Everything works except listing the files changed in Git. This folder's own settings can't switch on tidying when you save.",
+      "description": "Everything works except listing uncommitted files. This folder's own settings can't switch on automatic tidying.",
       "restrictedConfigurations": [
-        "simpleFileFormatter.tidyOnSave"
+        "simpleFileFormatter.tidyOnSave",
+        "simpleFileFormatter.tidyOnClickOut",
+        "simpleFileFormatter.tidyOnLeaveWindow"
       ]
     },
     "virtualWorkspaces": true
@@ -54,7 +56,7 @@
       { "command": "simpleFileFormatter.spacesToTabs", "title": "Convert Spaces to Tabs", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.findHiddenCharacters", "title": "Find Hidden Characters", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.tidyFolder", "title": "Tidy Folder...", "category": "Simple File Formatter" },
-      { "command": "simpleFileFormatter.tidyChangedFiles", "title": "Tidy Files Changed in Git...", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.tidyUncommittedFiles", "title": "Tidy Uncommitted Files...", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.showMenu", "title": "Show Menu", "category": "Simple File Formatter" }
     ],
     "menus": {
@@ -118,30 +120,56 @@
           "type": "boolean",
           "default": false,
           "scope": "language-overridable",
-          "description": "Tidy a file each time you save it. Auto save after a delay doesn't count."
+          "description": "Tidy a file automatically when you save it. Auto save after a delay doesn't count."
+        },
+        "simpleFileFormatter.tidyOnClickOut": {
+          "order": 7,
+          "type": "boolean",
+          "default": false,
+          "scope": "language-overridable",
+          "description": "Tidy a file automatically when you click out of it into another file. This only happens if it has unsaved changes, and it isn't saved for you."
+        },
+        "simpleFileFormatter.tidyOnLeaveWindow": {
+          "order": 8,
+          "type": "boolean",
+          "default": false,
+          "scope": "language-overridable",
+          "description": "Tidy the open file automatically when you leave the VS Code window. This only happens if it has unsaved changes, and it isn't saved for you."
         },
         "simpleFileFormatter.excludeLanguages": {
-          "order": 7,
+          "order": 9,
           "type": "array",
           "items": { "type": "string" },
           "default": [],
           "scope": "resource",
-          "markdownDescription": "Languages to skip when saving and when tidying a folder or changed files, such as `markdown`."
+          "markdownDescription": "Languages to skip when tidying automatically, and when tidying a folder or uncommitted files, such as `markdown`."
         },
         "simpleFileFormatter.excludePaths": {
-          "order": 8,
+          "order": 10,
           "type": "array",
           "items": { "type": "string" },
           "default": [],
           "scope": "resource",
-          "markdownDescription": "Files and folders to skip when saving and when tidying a folder or changed files, such as `dist` or `**/*.min.js`. Paths start at the workspace folder."
+          "markdownDescription": "Files and folders to skip when tidying automatically, and when tidying a folder or uncommitted files, such as `dist` or `**/*.min.js`. Paths start at the workspace folder."
         },
         "simpleFileFormatter.showStatusBarItem": {
-          "order": 9,
+          "order": 11,
           "type": "boolean",
           "default": true,
           "scope": "window",
           "description": "Show Tidy in the status bar."
+        },
+        "simpleFileFormatter.statusBarClick": {
+          "order": 12,
+          "type": "string",
+          "default": "menu",
+          "enum": ["menu", "tidy"],
+          "enumDescriptions": [
+            "Open the menu.",
+            "Tidy the file straight away."
+          ],
+          "scope": "window",
+          "description": "What clicking Tidy in the status bar does."
         }
       }
     },

@@ -86,6 +86,35 @@ const KINDS: Record<string, Kind> = {
     kept: [b => `<a>x${b}x</a>`, b => `<![CDATA[${b}]]>`],
     not: /</,
   },
+  terraform: {
+    code: ['a = "${b["c"]}" // "', "# don't", '/* " */', 'd {\n  e = "$${"\n}'],
+    kept: [b => `a = <<TEXT\n${b}\nTEXT`, b => `a = [<<-TEXT\n${b}\n    TEXT\n]`],
+  },
+  bicep: {
+    code: ["var a = 'b\\'c'", "// don't", "var d = '${e ? 'f' : 'g'}'"],
+    kept: [b => `var a = '''${b}'''`, b => `var a = $'''${b}'''`],
+    not: /'''|\$/,
+  },
+  groovy: {
+    code: ["a = 'b\\'c'", "// don't", 'd = e =~ /["\']/', 'f = g / 2', 'h = "${i["j"]}"'],
+    kept: [b => `a = """${b}"""`, b => `sh '''\n${b}'''`],
+    not: /'''|"""|\\/,
+  },
+  puppet: {
+    code: ['$a = "b\\"c"', "# don't", 'if $d =~ /["\']/ { }', '$e = $f / 2'],
+    kept: [b => `$a = @(END)\n${b}\n| END`, b => `$a = '${without(b, /['\\]/g)}'`],
+  },
+  nginx: { code: ['a b;', "# don't", 'location ~ a"b {\n  c d;\n}'], kept: [b => `return 200 "${without(b, /["\\]/g)}";`] },
+  caddyfile: { code: ['a b', "# don't", 'c d"e'], kept: [b => `respond \`${without(b, /`/g)}\``, b => `respond <<HTML\n${b}\n  HTML 200`] },
+  rego: { code: ['a := $"b {c["d"]}"', "# don't", 'e := "\\""'], kept: [b => `a := \`${without(b, /`/g)}\``] },
+  jsonnet: {
+    code: ['local a = "\'";', "// don't", '# "', 'local b = c / 2;'],
+    kept: [b => `local a = |||\n  x\n${b.split('\n').map(l => `  ${l}`).join('\n')}\n|||;`, b => `local a = @'${b.replace(/'/g, "\'\'")}';`],
+  },
+  cue: { code: ['a: "\\(b["c"])"', "// don't", 'c: \'"\''], kept: [b => `a: #"""\n${b}\n"""#`, b => `a: '''\n${without(b, /\\/g)}\n\t'''`], not: /^\s*'''/ },
+  nix: { code: ["a' = b;", "# don't", '/* " */ c = 1;', 'd = "e${f "g"}";'], kept: [b => `a = ''\n${b}\n'';`, b => `a = "${without(b, /["\\]/g)}";`] },
+  just: { code: ["a := 'b\"'", "# don't", 'c d="e": f'], kept: [b => `a := '''${b}'''`, b => `a := \`${without(b, /`/g)}\``], not: /'''/ },
+  jsonc: { code: ['"a": [1, 2],', "// don't \"", '"b": "\\"",'], kept: [b => `"a": "${without(b, /["\\]/g)}",`] },
 };
 
 const BODY = [
@@ -104,8 +133,8 @@ function build(language: string, r: (n: number) => number, options: Options): { 
     const body = Array.from({ length: 1 + r(6) }, () => pick(BODY)).filter(line => !not?.test(line)).join('\n');
     const part = i === 0 ? first : r(2) ? pick(code) : pick(kept)(body);
     const spaces = part.endsWith('\nTEXT') ? 0 : r(language === 'markdown' ? 2 : 3);
-    // A blank line after a comment counts in Go.
-    const blanks = language === 'go' && part.startsWith('/*') ? 0 : r(5);
+    // A blank line after a comment counts in some languages.
+    const blanks = languageRules(language).commentGaps && /^(\/\*|\/\/|#)/.test(part) ? 0 : r(5);
     text += `${part}${' '.repeat(spaces)}\n${Array.from({ length: blanks }, () => `${pick(['', '', '  ', '\t'])}\n`).join('')}`;
     expected += `${part}\n${'\n'.repeat(i === count - 1 ? 0 : Math.min(blanks, most))}`;
   }
@@ -113,7 +142,7 @@ function build(language: string, r: (n: number) => number, options: Options): { 
 }
 
 const languageRules = (language: string): Language => {
-  const rules = rulesFor(language, 'file');
+  const rules = rulesFor(language, `file.${language}`);
   assert.ok(typeof rules === 'object');
   return rules;
 };

@@ -85,6 +85,7 @@ class YamlScan {
     while (col < line.length) {
       while (isSpace(line[col])) { col++; }
       const char = line[col], next = line[col + 1];
+      if (char === '{' && (next === '{' || next === '%')) { this.unsure('a template'); }
       if (char === undefined || (char === '#' && (col === 0 || isSpace(line[col - 1])))) { return; }
       if (this.flow || char === '[' || char === '{') {
         col = this.readFlow(line, col);
@@ -131,6 +132,7 @@ class YamlScan {
         col = this.closeQuote(line, col + 1) - 1;
         if (this.quote) { return line.length; }
       } else if (char === '[' || char === '{') {
+        if (char === '{' && line[col + 1] === '{') { this.unsure('a template'); }
         this.flow++;
       } else if ((char === ']' || char === '}') && --this.flow === 0) {
         return col + 1;

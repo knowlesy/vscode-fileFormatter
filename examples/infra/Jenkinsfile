@@ -1,0 +1,27 @@
+pipeline {  
+  agent any
+
+
+
+  stages {
+    stage('Build') {
+      steps {
+        sh '''
+          echo "it's running"  
+
+
+          make
+        '''  
+        echo "Built ${env.BUILD_NUMBER}" // don't worry
+      }
+    }
+
+
+    stage('Check') {
+      when { expression { env.BRANCH_NAME ==~ /release\/["']?.*/ } }  
+      steps { echo 'ok' }
+    }
+  }
+}
+
+

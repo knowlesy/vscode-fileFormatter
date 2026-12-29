@@ -1,0 +1,18 @@
+example.com {  
+    header X-Note "first  
+
+
+last"
+
+
+
+    respond <<HTML
+        <p>Hello</p>  
+
+
+        HTML 200
+    respond /plain `it's
+  here  `  
+}
+
+

@@ -29,7 +29,10 @@ export async function settingsFor(document: { uri: vscode.Uri; languageId: strin
   };
 }
 
-export const tidiesOnSave = (document: vscode.TextDocument): boolean => section(document).get('tidyOnSave', false);
+/** When a file can be tidied without being asked. Each is a setting. */
+export type Moment = 'tidyOnSave' | 'tidyOnClickOut' | 'tidyOnLeaveWindow';
+
+export const tidiesOn = (document: vscode.TextDocument, moment: Moment): boolean => section(document).get(moment, false);
 
 /** True if the settings leave out this language or path. */
 export function isExcluded(uri: vscode.Uri, languageId?: string): boolean {

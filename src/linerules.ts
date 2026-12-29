@@ -1,11 +1,39 @@
 // Formats where each line stands alone, so a few rules about whole lines are enough.
 
-import { emptyGuards, Protection } from './guard';
-import { HEREDOC } from './scanner';
+import { emptyGuards, Protection, Unsure } from './guard';
+import { HEREDOC, STRING } from './scanner';
 import { indentEnd, isBlank } from './text';
 
 /** Nothing in the file runs over several lines in a way that matters. */
 export const scanFree = (lines: string[]): Protection => ({ guards: emptyGuards(lines), multiline: false });
+
+/** JSON. Azure templates may run a string over several lines, which other JSON never does. */
+export function scanJson(lines: string[]): Protection {
+  const guards = emptyGuards(lines);
+  let inText = false, inComment = false, opened = 0, multiline = false;
+  lines.forEach((line, row) => {
+    if (inText) { guards[row].indent = guards[row].blank = STRING; }
+    for (let col = 0; col < line.length; col++) {
+      const char = line[col];
+      if (inText) {
+        if (char === '\\') { col++; } else if (char === '"') { inText = false; }
+      } else if (inComment) {
+        if (char === '*' && line[col + 1] === '/') { inComment = false; col++; }
+      } else if (char === '"') {
+        inText = true;
+        opened = row;
+      } else if (char === '/' && line[col + 1] === '/') {
+        break;
+      } else if (char === '/' && line[col + 1] === '*') {
+        inComment = true;
+        col++;
+      }
+    }
+    if (inText) { guards[row].trailing = STRING; multiline = true; }
+  });
+  if (inText) { throw new Unsure('a quote never closes', opened); }
+  return { guards, multiline };
+}
 
 /** Batch files, .ini and .properties: spaces at the end of a line can be part of a value. */
 export function scanValues(lines: string[]): Protection {
@@ -19,6 +47,58 @@ export function scanValues(lines: string[]): Protection {
     previous = row;
   });
   return { guards, multiline: false };
+}
+
+/** systemd units: comments may stand between a line that ends in a backslash and the line that carries it on. */
+export function scanUnit(lines: string[]): Protection {
+  const protection = scanValues(lines);
+  let carriesOn = false;
+  lines.forEach((line, row) => {
+    if (isBlank(line)) {
+      if (carriesOn) { protection.guards[row].gap = 'after a line that carries on'; }
+      carriesOn = false;
+    } else if (!carriesOn || !/^\s*[#;]/.test(line)) {
+      carriesOn = line.endsWith('\\');
+    }
+  });
+  return protection;
+}
+
+/** .env files: a value in quotes can run over several lines. Programs disagree about spaces after a value, so those stay. */
+export function scanEnv(lines: string[]): Protection {
+  const guards = emptyGuards(lines);
+  let quote = '', opened = 0, multiline = false;
+  lines.forEach((line, row) => {
+    let col = 0;
+    if (quote) {
+      guards[row].indent = guards[row].blank = STRING;
+    } else {
+      if (isBlank(line)) { return; }
+      const start = /^\s*(?:export\s+)?[^\s#=:]+\s*[=:]\s*(["'`])/.exec(line);
+      guards[row].trailing = 'may be part of a value';
+      if (!start) { return; }
+      quote = start[1];
+      opened = row;
+      col = start[0].length;
+    }
+    const escaped = line.includes(`\\${quote}`, col);
+    for (; col < line.length; col++) {
+      if (line[col] === '\\') { col++; } else if (line[col] === quote) { quote = ''; return; }
+    }
+    // Some programs read a backslash before a quote as plain text, so the value may have ended here.
+    if (escaped) { throw new Unsure('a backslash before a quote', row); }
+    guards[row].trailing = STRING;
+    multiline = true;
+  });
+  if (quote) { throw new Unsure('a quote never closes', opened); }
+  return { guards, multiline };
+}
+
+/** Apache: each line stands alone, unless the file holds Perl code. */
+export function scanApache(lines: string[]): Protection {
+  const perl = lines.findIndex(line => /^\s*<Perl\b/i.test(line));
+  if (perl >= 0) { throw new Unsure('Perl code', perl); }
+  return scanFree(lines);
 }
 
 export function scanMakefile(lines: string[]): Protection {

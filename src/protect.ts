@@ -2,7 +2,6 @@
 
 import { emptyGuards, Guard, Protection, Unsure } from './guard';
 import { Rules } from './languages';
-import { scanFree } from './linerules';
 import { continues } from './syntaxes';
 import { isBlank, trailingStart } from './text';
 
@@ -17,7 +16,7 @@ export function protect(lines: string[], rules: Exclude<Rules, 'never'>): Protec
     const reason = 'in a language without rules';
     return { guards: lines.map(() => ({ trailing: reason, blank: reason, indent: reason })), multiline: true };
   }
-  if (rules.scan !== scanFree && lines.some(line => line.length > MAX_LINE)) {
+  if (!rules.anyLength && lines.some(line => line.length > MAX_LINE)) {
     return { guards: emptyGuards(lines), unsure: `a line is longer than ${MAX_LINE.toLocaleString('en')} characters`, multiline: true };
   }
   let protection: Protection;

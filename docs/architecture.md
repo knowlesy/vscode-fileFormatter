@@ -6,9 +6,9 @@ The extension answers one question, "which spaces can go?", and lets VS Code mak
 flowchart TD
   subgraph VS Code side
     C[commands.ts<br>open editor] --> T
-    S[extension.ts<br>on save] --> T
+    S[automatic.ts, cursor.ts<br>on save, click out, leave window] --> T
     F[folder.ts<br>many files] --> T
-    G[git.ts<br>changed files] --> F
+    G[git.ts<br>uncommitted files] --> F
     W[walk.ts, ignore.ts<br>list files] --> F
     E[settings.ts, editorconfig.ts] --> T
     T[tidy.ts<br>document to edits]
@@ -16,7 +16,7 @@ flowchart TD
   subgraph Decides what may change
     T --> L[languages.ts<br>rules for a file]
     L --> P[protect.ts]
-    P --> X[scanner.ts, syntaxes.ts<br>code]
+    P --> X[scanner.ts, syntaxes.ts, infra.ts<br>code]
     P --> M[markdown.ts, yaml.ts,<br>markup.ts, linerules.ts]
     P -- guards for each line --> N[plan.ts, indent.ts<br>smallest edits]
   end
@@ -25,10 +25,21 @@ flowchart TD
 
 ## How a file is tidied
 
-1. `languages.ts` picks the rules from VS Code's language ID and the file name. A language without rules gets `end`: only a missing line break at the end is added. Patches and templates get `never`.
+1. `languages.ts` picks the rules from VS Code's language ID and the file name. Template names such as `.j2` and `.erb` come first. Names such as `nginx.conf` or `Justfile` come before the language ID when VS Code doesn't know the file, or when the name has no extension, because then VS Code guesses the language. A language without rules gets `end`: only a missing line break at the end is added. Patches and templates get `never`.
 2. `protect.ts` runs the language's scan. The result has one guard for each line, which says what must stay and why: the spaces at its end, its indentation, the blank line itself, or one blank line of its run.
 3. `plan.ts` walks the lines once and makes the smallest edits the guards allow. It also lists what it left alone, for the message.
 4. `tidy.ts` turns that into VS Code edits. A command applies them as one undo step.
+
+**Tidy File** checks the file, runs VS Code's own Format Document or Format Selection command, then does the steps above on the result. It uses that command because it picks the formatter the user chose. VS Code closes the undo step after it, so the two parts can't share one.
+
+## Tidying automatically
+
+`automatic.ts` listens for a save, a change of editor and the window losing focus. It has four rules:
+
+- Only files with unsaved changes are tidied, so looking at a file never changes it.
+- If VS Code's own auto save is about to save the file at that moment, the edits go into that save. Otherwise the file would end up unsaved again.
+- Auto save after a delay is ignored, because the user may still be typing.
+- `cursor.ts` protects the lines with a cursor. VS Code remembers a hidden file's cursor by line number, so when the user comes back it is moved to the same text.
 
 ## When a scan isn't sure
 
@@ -42,9 +53,11 @@ A mistake early in a file usually shows up as one of these later on. That is why
 
 ## Adding a language
 
-1. Add its quotes and comments to `syntaxes.ts`, and a line to `LANGUAGES` in `languages.ts`.
+1. Add its quotes and comments to `syntaxes.ts`, or `infra.ts` for infrastructure languages, and a line to `LANGUAGES` in `languages.ts`. If VS Code doesn't know the language by itself, add its file names too.
 2. Add examples to `protect.test.ts`, and parts for generated files to `generated.test.ts`.
-3. Tidy real files in that language, and compare what its own parser reads before and after. Leave the language out if you can't.
+3. Tidy files in that language, and compare what its own parser reads before and after.
+
+Bicep, Groovy, Puppet, HAProxy, Caddy, Rego, Jsonnet, CUE, Nix, Justfiles and systemd units were only checked against the language's documentation or the source of its parser, because the programs weren't at hand. Their scans give up more readily for that reason. `examples/infra` has a file for each type to check with.
 
 ## Patterns
 

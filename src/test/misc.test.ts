@@ -61,6 +61,8 @@ test('the largest file allowed is handled quickly, whatever is in it', () => {
     ['python', fill('a = """b\n\n"""  \n')], ['ruby', wide('a << B ')], ['ruby', wide('a /b ')], ['ruby', fill('a = %w[b] / c ? d : e\n')], ['shellscript', fill('a "$(b ${c} `d`)" # e\n')], ['shellscript', wide('((')], ['shellscript', wide('$((a << b)) ')], ['cpp', wide("1'0 R")], ['cpp', wide('  #')],
     ['markdown', fill('- a `b\n  \n')], ['markdown', wide('> ')], ['markdown', wide('- ')], ['markdown', wide('<pre> ')], ['markdown', wide('`')], ['yaml', fill('- a: "b"\n  c: [d, e]\n')], ['yaml', wide('- ')], ['yaml', `[${wide('  ')}a]`], ['yaml', wide('a: ')], ['html', fill('<p a="b">c</p>\n')], ['html', wide('<')], ['html', wide('<!-')], ['html', wide('<a b=')], ['html', wide('<pre>')],
     ['xml', fill('<a>\n\n</a> ')], ['sql', wide("select 'a' $b ")], ['sql', wide('# ')], ['dockerfile', fill('RUN <<A <<B\n')], ['ini', fill(' a\n\n')], ['go', fill('// a\n\n')],
+    ['terraform', fill('a = "${b}" # c\n')], ['groovy', wide('a /b ')], ['groovy', wide('a = /')], ['puppet', wide('@(a) ')], ['puppet', wide('} /')], ['caddyfile', wide('a <<b ')], ['cue', wide('@a(')], ['cue', wide('#')],
+    ['nix', wide("a' ''")], ['just', fill('a:\n  b\n\n')], ['just', wide('a ')], ['json', fill('"a\n\n",')], ['json', `"${'\\"'.repeat(size / 2)}"`], ['dotenv', fill('A="b\n\n"\n')], ['dotenv', wide('a ')], ['rego', wide('$"{')], ['jsonnet', wide('|||')], ['yaml', wide('{{ ')],
   ];
   for (const [language, text] of samples) {
     const began = Date.now();

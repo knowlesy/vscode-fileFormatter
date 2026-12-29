@@ -1,0 +1,12 @@
+# Values for the example chart
+
+
+
+enabled: true  
+image:
+  name: example/web  
+
+
+  tag: "1.0"
+
+

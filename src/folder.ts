@@ -19,12 +19,12 @@ interface Found { changes: vscode.Uri[]; checked: number; skipped: Map<string, n
 
 type Progress = vscode.Progress<{ message: string }>;
 
-export async function tidyChanged(): Promise<void> {
+export async function tidyUncommitted(): Promise<void> {
   const files = await changedFiles();
-  if (!files) { void vscode.window.showInformationMessage("Changed files can't be listed: Git support is off in VS Code."); return; }
+  if (!files) { void vscode.window.showInformationMessage("Uncommitted files can't be listed: Git support is off in VS Code."); return; }
   const inside = files.filter(uri => vscode.workspace.getWorkspaceFolder(uri) && !isHidden(uri));
-  if (!inside.length) { void vscode.window.showInformationMessage('Git lists no changed files in this window.'); return; }
-  await tidyMany('changed files', async () => ({ files: inside.slice(0, MAX_FILES), stoppedEarly: inside.length > MAX_FILES }));
+  if (!inside.length) { void vscode.window.showInformationMessage('Git lists no uncommitted files in this window.'); return; }
+  await tidyMany('uncommitted files', async () => ({ files: inside.slice(0, MAX_FILES), stoppedEarly: inside.length > MAX_FILES }));
 }
 
 /** Tidies the folders and files the user chose, or a workspace folder. */

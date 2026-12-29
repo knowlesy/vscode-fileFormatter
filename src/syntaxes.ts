@@ -1,16 +1,16 @@
-// How each language writes strings and comments. A language is only here if its rules were checked against a real parser.
+// How each language writes strings and comments. These rules were checked against real parsers. Infrastructure languages are in infra.ts.
 
 import { HEREDOC, Hole, Quote, Scanner, Syntax } from './scanner';
 import { trailingStart } from './text';
 
-const double: Quote = { open: '"', close: '"', escape: '\\' };
-const single: Quote = { open: "'", close: "'", escape: '\\' };
-const long = (quote: Quote): Quote => ({ ...quote, lines: true });
-const braces = (start: string): Hole => ({ start, open: '{', close: '}' });
+export const double: Quote = { open: '"', close: '"', escape: '\\' };
+export const single: Quote = { open: "'", close: "'", escape: '\\' };
+export const long = (quote: Quote): Quote => ({ ...quote, lines: true });
+export const braces = (start: string): Hole => ({ start, open: '{', close: '}' });
 
-const C_COMMENTS = { comments: ['//'], blockComment: ['/*', '*/'] as [string, string] };
-const WORD_BEFORE = /[\p{L}\p{N}_$]/u;
-const hasQuote = (text: string): boolean => /["'`]/.test(text);
+export const C_COMMENTS = { comments: ['//'], blockComment: ['/*', '*/'] as [string, string] };
+export const WORD_BEFORE = /[\p{L}\p{N}_$]/u;
+export const hasQuote = (text: string): boolean => /["'`]/.test(text);
 
 // ---- JavaScript and TypeScript
 
@@ -21,7 +21,7 @@ const JS_TEMPLATE_WORDS = new Set([...JS_OPERATOR_WORDS, 'as', 'is', 'satisfies'
 const jsRegexAllowed = (last: string): boolean => JS_OPERATOR_WORDS.has(last) || /^(=>|if\(\)|[(,=:[!&|?{;+\-*%^~]?)$/.test(last);
 
 /** The length of the regular expression at the start of the text, or 0. */
-function regexLength(text: string): number {
+export function regexLength(text: string): number {
   let inClass = false;
   for (let i = 1; i < text.length; i++) {
     if (text[i] === '\\') { i++; } else if (text[i] === '[') { inClass = true; } else if (text[i] === ']') { inClass = false; }
