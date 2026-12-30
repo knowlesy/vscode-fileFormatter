@@ -42,6 +42,9 @@ export class DoubleClick {
   }
 }
 
+/** What Show Hidden Characters leads to: it never turns anything off, or one file into every file. */
+export const afterShow = (shown: Shown): Shown => (shown === 'off' ? 'file' : shown);
+
 /** What a click on the status bar button leads to. */
 export const afterClick = (shown: Shown, second: boolean): Shown => (second ? 'always' : shown === 'off' ? 'file' : 'off');
 

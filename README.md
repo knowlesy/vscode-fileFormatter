@@ -21,26 +21,29 @@ Click **Tidy** in the status bar and the open file is tidied. For everything els
 | **Remove All Blank Lines** | Removes them all, apart from the ones that count |
 | **Remove All Blank Lines, Even Inside Strings** | Removes them all, with no protection. This can change what the file means. |
 | **Convert Tabs to Spaces**, **Convert Spaces to Tabs** | Changes the indentation, using the editor's tab size |
-| **Show Hidden Characters** | Highlights zero-width spaces, non-breaking spaces and similar, and lists them so you can remove the ones you tick. See [Hidden characters](#hidden-characters). |
+| **Show Hidden Characters** | Highlights zero-width spaces, non-breaking spaces and similar in this file. See [Hidden characters](#hidden-characters). |
+| **Show Hidden Characters Settings** | Lists them so you can remove the ones you tick, and lets you show them in all files |
 | **Hide Hidden Characters** | Takes the highlights away again |
 | **Tidy Folder** | Tidies every file in a folder, without running a formatter. Also in the Explorer's right-click menu for folders. |
 | **Tidy Uncommitted Files** | Tidies the files Git lists as changed or new, without running a formatter |
 
-Select some lines first to work on those only. **Tidy File** then uses the formatter for selected lines, if there is one. **Format Code** and **Show Hidden Characters** always use the whole file.
+Select some lines first to work on those only. **Tidy File** then uses the formatter for selected lines, if there is one. **Format Code** and the two **Show Hidden Characters** commands always use the whole file.
 
 To have a click on **Tidy** open this menu instead, set `simpleFileFormatter.statusBarClick` to `menu`.
 
 ### Hidden characters
 
-Run **Show Hidden Characters**. They light up in the file and stay lit while you click elsewhere, type or change tab. A list opens too. To remove some, tick them and click **OK**. After ticking with the mouse, Enter only changes the tick. Press Escape to close the list.
+Run **Show Hidden Characters**. They light up in the file and stay lit while you click elsewhere, type or change tab. The status bar says if the file has none.
+
+To remove some, run **Show Hidden Characters Settings**, tick them in the list and click **OK**. After ticking with the mouse, Enter only changes the tick. Press Escape to close the list. They are lit while the list is open. Unless you click the eye at the top of it, closing it leaves them as they were before: on or off.
 
 ![A zero-width space and two non-breaking spaces, highlighted](images/screenshots/hidden.png)
 
 | State | How to get it |
 | --- | --- |
 | Off, as it starts | **Hide Hidden Characters**, or one click on the status bar button while they are shown |
-| On, in this file | **Show Hidden Characters**, or one click on the eye at the top of the list. It lasts through **Reload Window**, until you close VS Code. |
-| On, in all files | Two quick clicks on the eye. It is kept in your settings until you turn it off. |
+| On, in this file | **Show Hidden Characters**, or one click on the eye at the top of the settings list. It lasts through **Reload Window**, until you close VS Code. |
+| On, in all files | Two quick clicks on the eye at the top of the settings list. It is kept in your settings until you turn it off. |
 
 For a button in the status bar, tick `simpleFileFormatter.showHiddenCharactersButton`. It says which state you are in. Click it once for this file, twice quickly for all files, and once more to turn them off.
 

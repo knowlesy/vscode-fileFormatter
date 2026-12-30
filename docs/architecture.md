@@ -35,7 +35,7 @@ flowchart TD
 
 ## Hidden characters
 
-`hidden.ts` finds them and decides what one or two clicks mean. `reveal.ts` draws them in every editor on show, and keeps the state: a list of files for "this file", kept with the number of VS Code's main process so that it lasts through Reload Window and no longer, and one user setting for "all files". VS Code has no double-click event, so two clicks within half a second count as one double click. A single click on the status bar button acts at once. A single click on the eye waits that half second, so the list is still there for a second click.
+`hidden.ts` finds them and decides what Show Hidden Characters and one or two clicks lead to. `reveal.ts` draws them in every editor on show, and keeps the state: a list of files for "this file", kept with the number of VS Code's main process so that it lasts through Reload Window and no longer, and one user setting for "all files". The list that Show Hidden Characters Settings opens also lights its file, without touching either, so closing it leaves things as they were unless the eye was clicked. VS Code has no double-click event, so two clicks within half a second count as one double click. A single click on the status bar button acts at once. A single click on the eye waits that half second, so the list is still there for a second click.
 
 ## Writing many files
 

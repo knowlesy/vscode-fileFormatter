@@ -10,7 +10,7 @@ import { isBoolean, isOneOf } from './values';
 const MENU: [label: string, command: string][] = [
   ['$(wand) Tidy File', 'tidy'], ['$(symbol-structure) Format Code', 'format'],
   ['$(trash) Remove All Blank Lines', 'removeBlankLines'], ['$(whitespace) Convert Tabs to Spaces', 'tabsToSpaces'], ['$(whitespace) Convert Spaces to Tabs', 'spacesToTabs'],
-  ['$(eye) Show Hidden Characters', 'showHiddenCharacters'], ['$(source-control) Tidy Uncommitted Files...', 'tidyUncommittedFiles'], ['$(folder) Tidy Folder...', 'tidyFolder'],
+  ['$(eye) Show Hidden Characters', 'showHiddenCharacters'], ['$(settings-gear) Show Hidden Characters Settings', 'showHiddenCharactersSettings'], ['$(source-control) Tidy Uncommitted Files...', 'tidyUncommittedFiles'], ['$(folder) Tidy Folder...', 'tidyFolder'],
 ];
 
 export function activate(context: vscode.ExtensionContext): void {

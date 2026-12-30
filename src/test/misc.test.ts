@@ -2,7 +2,7 @@ import { strict as assert } from 'node:assert';
 import { readdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { afterClick, DOUBLE_CLICK_MS, DoubleClick, findHidden, labelledByVsCode, MAX_HIDDEN } from '../hidden';
+import { afterClick, afterShow, DOUBLE_CLICK_MS, DoubleClick, findHidden, labelledByVsCode, MAX_HIDDEN } from '../hidden';
 import { rulesFor } from '../languages';
 import { hasMixedEndings, lineEndingRefusal } from '../lineendings';
 import { protect } from '../protect';
@@ -99,6 +99,12 @@ test('one click turns hidden characters on in this file or off, two turn them on
   assert.equal(afterClick('file', false), 'off');
   assert.equal(afterClick('always', false), 'off');
   for (const shown of ['off', 'file', 'always'] as const) { assert.equal(afterClick(shown, true), 'always'); }
+});
+
+test('Show Hidden Characters only ever turns them on', () => {
+  assert.equal(afterShow('off'), 'file');
+  assert.equal(afterShow('file'), 'file');
+  assert.equal(afterShow('always'), 'always');
 });
 
 test('characters VS Code writes out itself are told apart', () => {

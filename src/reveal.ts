@@ -1,7 +1,7 @@
 // Lights up hidden characters and keeps them lit: in one file until VS Code closes, or in every file.
 
 import * as vscode from 'vscode';
-import { afterClick, DOUBLE_CLICK_MS, DoubleClick, findHidden, Hidden, labelledByVsCode, MAX_HIDDEN, Shown } from './hidden';
+import { afterClick, afterShow, DOUBLE_CLICK_MS, DoubleClick, findHidden, Hidden, labelledByVsCode, MAX_HIDDEN, Shown } from './hidden';
 import { read } from './settings';
 import { plainName, plural } from './summary';
 import { MAX_BYTES, refusal, TOO_LARGE } from './target';
@@ -30,6 +30,10 @@ let saving: Thenable<unknown> = Promise.resolve();
 let redraw: () => void = () => { /* Set when the extension starts. */ };
 
 const shownFor = (uri: vscode.Uri): Shown => (always ? 'always' : files.has(uri.toString()) ? 'file' : 'off');
+
+/** The file lit while its list is open. Nothing is kept, so closing the list leaves things as they were. */
+let listed: { file: string } | undefined;
+const lit = (uri: vscode.Uri): boolean => shownFor(uri) !== 'off' || listed?.file === uri.toString();
 
 function show(uri: vscode.Uri | undefined, shown: Shown): void {
   if (shown === 'file' && uri) { files.add(uri.toString()); }
@@ -71,7 +75,7 @@ export function hiddenCharacters(memory: vscode.Memento): vscode.Disposable[] {
 
   const draw = (editor: vscode.TextEditor): void => {
     const { document } = editor;
-    const text = shownFor(document.uri) === 'off' || document.uri.scheme === 'output' ? '' : document.getText();
+    const text = !lit(document.uri) || document.uri.scheme === 'output' ? '' : document.getText();
     const all = text && text.length <= MAX_BYTES ? findHidden(splitLines(text), MAX_HIGHLIGHTS) : [];
     const found = all.slice(0, MAX_HIGHLIGHTS);
     if (all.length > MAX_HIGHLIGHTS) {
@@ -113,7 +117,7 @@ export function hiddenCharacters(memory: vscode.Memento): vscode.Disposable[] {
   let waiting: NodeJS.Timeout | undefined;
   const changed = new Set<vscode.TextDocument>();
   const onType = ({ document }: vscode.TextDocumentChangeEvent): void => {
-    if (shownFor(document.uri) === 'off') { return; }
+    if (!lit(document.uri)) { return; }
     changed.add(document);
     waiting ??= setTimeout(() => {
       waiting = undefined;
@@ -128,7 +132,8 @@ export function hiddenCharacters(memory: vscode.Memento): vscode.Disposable[] {
 
   return [
     wide, thin, button,
-    command('showHiddenCharacters', showAndList),
+    command('showHiddenCharacters', showHidden),
+    command('showHiddenCharactersSettings', listHidden),
     command('hideHiddenCharacters', () => show(vscode.window.activeTextEditor?.document.uri, 'off')),
     command('clickHiddenCharacters', () => {
       const uri = vscode.window.activeTextEditor?.document.uri;
@@ -149,13 +154,22 @@ export function hiddenCharacters(memory: vscode.Memento): vscode.Disposable[] {
   ];
 }
 
-/** Lights up the hidden characters, and lists them so the user can remove the ones they tick. */
-async function showAndList(): Promise<void> {
+/** Lights up the hidden characters in the file in front, and leaves them lit. */
+function showHidden(): void {
+  const document = vscode.window.activeTextEditor?.document;
+  if (!document) { void vscode.window.showInformationMessage('Open a text file first.'); return; }
+  const text = document.getText();
+  if (text.length > MAX_BYTES) { vscode.window.setStatusBarMessage(`$(warning) Hidden characters aren't shown, because ${TOO_LARGE}.`, STATUS_MS); return; }
+  show(document.uri, afterShow(shownFor(document.uri)));
+  if (!findHidden(splitLines(text), 0).length) { vscode.window.setStatusBarMessage('$(info) No hidden characters in this file.', STATUS_MS); }
+}
+
+/** Lists the hidden characters so the user can remove the ones they tick. They are lit while the list is open. */
+async function listHidden(): Promise<void> {
   const editor = vscode.window.activeTextEditor;
   if (!editor) { void vscode.window.showInformationMessage('Open a text file first.'); return; }
   const { document } = editor, version = document.version, text = document.getText();
   if (text.length > MAX_BYTES) { void vscode.window.showInformationMessage(`Hidden characters aren't shown, because ${TOO_LARGE}.`); return; }
-  if (shownFor(document.uri) === 'off') { show(document.uri, 'file'); }
   const chosen = await pickHidden(editor, findHidden(splitLines(text)));
   if (!chosen?.length) { return; }
   const refused = await refusal(document.uri);
@@ -167,7 +181,7 @@ async function showAndList(): Promise<void> {
   if (done) { vscode.window.setStatusBarMessage(`$(check) Removed ${plural(chosen.length, 'hidden character')}.`, STATUS_MS); } else { void vscode.window.showWarningMessage('Nothing was removed: the file is read-only.'); }
 }
 
-/** The list. Its eye closes it: one click keeps this file lit, two light every file. */
+/** The list. Its eye closes it: one click keeps this file lit, two light every file. Closing it any other way changes nothing. */
 function pickHidden(editor: vscode.TextEditor, found: Hidden[]): Promise<Hidden[] | undefined> {
   const pick = vscode.window.createQuickPick<vscode.QuickPickItem & { hidden: Hidden }>();
   const total = !found.length ? 'No hidden characters' : found.length > MAX_HIDDEN ? `First ${plural(MAX_HIDDEN, 'hidden character')}` : plural(found.length, 'hidden character');
@@ -186,6 +200,7 @@ function pickHidden(editor: vscode.TextEditor, found: Hidden[]): Promise<Hidden[
   }));
   const before = editor.selections, clicks = new DoubleClick();
   let moved: vscode.Selection | undefined, single: NodeJS.Timeout | undefined;
+  const mine = { file: editor.document.uri.toString() };
   return new Promise(resolve => {
     pick.onDidChangeActive(([item]) => {
       if (!item) { return; }
@@ -204,9 +219,13 @@ function pickHidden(editor: vscode.TextEditor, found: Hidden[]): Promise<Hidden[
     pick.onDidHide(() => {
       // Put the cursor back, unless the user has moved it: a selection left behind would limit Tidy to that line.
       if (moved && editor.selection.isEqual(moved)) { editor.selections = before; }
+      // A newer list may have taken over, and it keeps its own file lit.
+      if (listed === mine) { listed = undefined; redraw(); }
       resolve(undefined);
       pick.dispose();
     });
+    listed = mine;
+    redraw();
     pick.show();
   });
 }

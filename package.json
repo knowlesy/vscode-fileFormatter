@@ -55,6 +55,7 @@
       { "command": "simpleFileFormatter.tabsToSpaces", "title": "Convert Tabs to Spaces", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.spacesToTabs", "title": "Convert Spaces to Tabs", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.showHiddenCharacters", "title": "Show Hidden Characters", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.showHiddenCharactersSettings", "title": "Show Hidden Characters Settings", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.hideHiddenCharacters", "title": "Hide Hidden Characters", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.tidyFolder", "title": "Tidy Folder...", "category": "Simple File Formatter" },
       { "command": "simpleFileFormatter.tidyUncommittedFiles", "title": "Tidy Uncommitted Files...", "category": "Simple File Formatter" },
@@ -202,7 +203,7 @@
             "type": "boolean",
             "default": false,
             "scope": "application",
-            "description": "Show hidden characters in all files, also after a restart. Two quick clicks on the eye or the status bar button turn this on. Untick it to turn it off."
+            "description": "Show hidden characters in all files, also after a restart. Two quick clicks on the status bar button, or on the eye in Show Hidden Characters Settings, turn this on. Untick it to turn it off."
           }
         }
       }
