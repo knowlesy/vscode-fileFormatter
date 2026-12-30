@@ -1,0 +1,230 @@
+{
+  "name": "simple-file-formatter",
+  "displayName": "Simple File Formatter",
+  "description": "Remove blank lines, trim spaces and format code, without changing what a file means.",
+  "version": "0.1.0",
+  "publisher": "knowlesy",
+  "license": "MIT",
+  "icon": "images/icon.png",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/knowlesy/vscode-fileFormatter"
+  },
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Formatters"
+  ],
+  "keywords": [
+    "blank lines",
+    "empty lines",
+    "trailing spaces",
+    "whitespace",
+    "tidy",
+    "format on save",
+    "indentation",
+    "tabs to spaces",
+    "editorconfig",
+    "line endings"
+  ],
+  "main": "./out/extension.js",
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": "limited",
+      "description": "Everything works except listing uncommitted files. This folder's own settings can't switch on automatic tidying.",
+      "restrictedConfigurations": [
+        "simpleFileFormatter.tidyOnSave",
+        "simpleFileFormatter.tidyOnClickOut",
+        "simpleFileFormatter.tidyOnLeaveWindow"
+      ]
+    },
+    "virtualWorkspaces": true
+  },
+  "contributes": {
+    "commands": [
+      { "command": "simpleFileFormatter.tidy", "title": "Tidy File", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.format", "title": "Format Code", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.formatWithoutFormatter", "title": "Format Code", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.removeBlankLines", "title": "Remove All Blank Lines", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.removeBlankLinesEverywhere", "title": "Remove All Blank Lines, Even Inside Strings", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.squeezeBlankLines", "title": "Squeeze Blank Lines", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.tabsToSpaces", "title": "Convert Tabs to Spaces", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.spacesToTabs", "title": "Convert Spaces to Tabs", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.showHiddenCharacters", "title": "Show Hidden Characters", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.showHiddenCharactersSettings", "title": "Show Hidden Characters Settings", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.hideHiddenCharacters", "title": "Hide Hidden Characters", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.tidyFolder", "title": "Tidy Folder...", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.tidyUncommittedFiles", "title": "Tidy Uncommitted Files...", "category": "Simple File Formatter" },
+      { "command": "simpleFileFormatter.showMenu", "title": "Show Menu", "category": "Simple File Formatter" }
+    ],
+    "menus": {
+      "commandPalette": [
+        { "command": "simpleFileFormatter.format", "when": "editorHasDocumentFormattingProvider" },
+        { "command": "simpleFileFormatter.formatWithoutFormatter", "when": "!editorHasDocumentFormattingProvider" }
+      ],
+      "explorer/context": [
+        { "command": "simpleFileFormatter.tidyFolder", "when": "explorerResourceIsFolder && !explorerResourceReadonly", "group": "4_simpleFileFormatter" }
+      ]
+    },
+    "configuration": [
+      {
+        "title": "Tidying",
+        "order": 1,
+        "properties": {
+          "simpleFileFormatter.trimTrailingSpaces": {
+            "order": 1,
+            "type": "boolean",
+            "default": true,
+            "scope": "language-overridable",
+            "description": "Tidying removes spaces and tabs at the end of lines."
+          },
+          "simpleFileFormatter.squeezeBlankLines": {
+            "order": 2,
+            "type": "boolean",
+            "default": true,
+            "scope": "language-overridable",
+            "description": "Tidying shortens long runs of blank lines."
+          },
+          "simpleFileFormatter.maxBlankLines": {
+            "order": 3,
+            "type": "integer",
+            "default": 1,
+            "minimum": 0,
+            "maximum": 20,
+            "scope": "language-overridable",
+            "description": "How many blank lines in a row to keep when they are squeezed. Python keeps 2, as its style guide asks for."
+          },
+          "simpleFileFormatter.finalNewline": {
+            "order": 4,
+            "type": "boolean",
+            "default": true,
+            "scope": "language-overridable",
+            "description": "Tidying ends the file with exactly one line break."
+          },
+          "simpleFileFormatter.lineEndings": {
+            "order": 5,
+            "type": "string",
+            "default": "match",
+            "enum": ["match", "lf", "crlf", "keep"],
+            "enumDescriptions": ["If a file mixes line endings, use the one it has most of.", "Change to LF, as on Linux and macOS.", "Change to CRLF, as on Windows.", "Leave line endings alone."],
+            "scope": "language-overridable",
+            "description": "What tidying does with line endings."
+          }
+        }
+      },
+      {
+        "title": "Tidy automatically",
+        "order": 2,
+        "properties": {
+          "simpleFileFormatter.tidyOnSave": {
+            "order": 1,
+            "type": "boolean",
+            "default": false,
+            "scope": "language-overridable",
+            "description": "Tidy a file automatically when you save it. Auto save after a delay doesn't count."
+          },
+          "simpleFileFormatter.tidyOnClickOut": {
+            "order": 2,
+            "type": "boolean",
+            "default": false,
+            "scope": "language-overridable",
+            "description": "Tidy a file automatically when you click out of it into another file. This only happens if it has unsaved changes, and it isn't saved for you."
+          },
+          "simpleFileFormatter.tidyOnLeaveWindow": {
+            "order": 3,
+            "type": "boolean",
+            "default": false,
+            "scope": "language-overridable",
+            "description": "Tidy the open file automatically when you leave the VS Code window. This only happens if it has unsaved changes, and it isn't saved for you."
+          }
+        }
+      },
+      {
+        "title": "Files to skip",
+        "order": 3,
+        "properties": {
+          "simpleFileFormatter.excludeLanguages": {
+            "order": 1,
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Languages to skip when tidying automatically, and when tidying a folder or uncommitted files, such as `markdown`."
+          },
+          "simpleFileFormatter.excludePaths": {
+            "order": 2,
+            "type": "array",
+            "items": { "type": "string" },
+            "default": [],
+            "scope": "resource",
+            "markdownDescription": "Files and folders to skip when tidying automatically, and when tidying a folder or uncommitted files, such as `dist` or `**/*.min.js`. Paths start at the workspace folder."
+          }
+        }
+      },
+      {
+        "title": "Status bar",
+        "order": 4,
+        "properties": {
+          "simpleFileFormatter.showStatusBarItem": {
+            "order": 1,
+            "type": "boolean",
+            "default": true,
+            "scope": "window",
+            "description": "Show Tidy in the status bar."
+          },
+          "simpleFileFormatter.statusBarClick": {
+            "order": 2,
+            "type": "string",
+            "default": "tidy",
+            "enum": ["tidy", "menu"],
+            "enumDescriptions": ["Tidy the file straight away. The menu is a link in the button's tooltip, and Show Menu in the Command Palette.", "Open the menu."],
+            "scope": "window",
+            "description": "What clicking Tidy in the status bar does."
+          }
+        }
+      },
+      {
+        "title": "Hidden characters",
+        "order": 5,
+        "properties": {
+          "simpleFileFormatter.showHiddenCharactersButton": {
+            "order": 1,
+            "type": "boolean",
+            "default": false,
+            "scope": "window",
+            "markdownDescription": "Show a button for hidden characters in the status bar. One click shows them in this file, two quick clicks in all files. A click while they are shown hides them."
+          },
+          "simpleFileFormatter.showHiddenCharactersEverywhere": {
+            "order": 2,
+            "type": "boolean",
+            "default": false,
+            "scope": "application",
+            "description": "Show hidden characters in all files, also after a restart. Two quick clicks on the status bar button, or on the eye in Show Hidden Characters Settings, turn this on. Untick it to turn it off."
+          }
+        }
+      }
+    ],
+    "configurationDefaults": {
+      "[python]": {
+        "simpleFileFormatter.maxBlankLines": 2
+      }
+    }
+  },
+  "scripts": {
+    "clean": "node -e \"fs.rmSync('out', { recursive: true, force: true })\"",
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "test": "npm run compile && node --test out/test/*.test.js",
+    "package": "npm run clean && npm run compile && vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "1.85.0",
+    "@vscode/vsce": "^3.0.0",
+    "typescript": "^5.4.0"
+  }
+}

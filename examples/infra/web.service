@@ -1,0 +1,14 @@
+[Unit]
+Description=Example service
+
+
+
+[Service]
+ExecStart=/usr/bin/example \
+    --port 80 \
+    --verbose
+
+
+Restart=always
+
+
